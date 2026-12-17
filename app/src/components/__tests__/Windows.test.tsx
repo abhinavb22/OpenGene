@@ -1,0 +1,178 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import sample from "../../../dev-fixtures/sample_1.json";
+import type { OpenedFile, SeqRecord } from "../../types";
+
+// Stand-in for the Rust side: records the commands the interface sends.
+const calls: { cmd: string; args: Record<string, unknown> }[] = [];
+let workspaces: { label: string; title: string }[] = [];
+const fileFor = (path: string): OpenedFile => ({
+  path,
+  fileName: path.split("/").pop()!,
+  record: { ...(sample as unknown as SeqRecord), name: path.split("/").pop()!.replace(/\..*/, "") },
+  recordCount: 1,
+});
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: async (cmd: string, args: Record<string, unknown> = {}) => {
+    calls.push({ cmd, args });
+    if (cmd === "open_sequence_file") return fileFor(args.path as string);
+    if (cmd === "list_workspaces") return workspaces;
+    return null;
+  },
+}));
+
+const api = await import("../../api");
+const { useWorkspace } = await import("../../store");
+const { AddToWorkspace } = await import("../AddToWorkspace");
+
+beforeEach(() => {
+  calls.length = 0;
+  useWorkspace.setState({ docs: [], panes: [null, null, null, null], paneCount: 1, activePane: 0, notice: null });
+});
+afterEach(cleanup);
+
+describe("opening files directly", () => {
+  it("an empty sequence window takes the first file; the rest get windows of their own", async () => {
+    expect(api.windowKind).toBe("sequence");
+    await api.openFiles(["/d/a.gbk", "/d/b.gbk", "/d/c.gbk"]);
+    expect(useWorkspace.getState().docs.map((d) => d.store.getState().doc.path)).toEqual(["/d/a.gbk"]);
+    expect(calls.filter((c) => c.cmd === "new_window").map((c) => c.args)).toEqual([
+      { kind: "sequence", paths: ["/d/b.gbk"], docs: [] },
+      { kind: "sequence", paths: ["/d/c.gbk"], docs: [] },
+    ]);
+  });
+
+  it("a sequence window that already shows a sequence opens every file in new windows", async () => {
+    useWorkspace.getState().addDocument(fileFor("/d/a.gbk"));
+    await api.openFiles(["/d/b.gbk"]);
+    expect(useWorkspace.getState().docs).toHaveLength(1);
+    expect(calls.filter((c) => c.cmd === "new_window")).toHaveLength(1);
+  });
+});
+
+describe("Add to Workspace", () => {
+  // The desktop bridge only runs inside the app; here we check what it is asked to do.
+  const spies = () => ({
+    send: vi.spyOn(api, "sendToWorkspace").mockResolvedValue(),
+    create: vi.spyOn(api, "newWorkspaceWith").mockResolvedValue(),
+    list: vi.spyOn(api, "listWorkspaces").mockImplementation(async () => workspaces),
+  });
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    useWorkspace.getState().addDocument(fileFor("/d/pUC.gbk"));
+  });
+
+  const click = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add to Workspace" }));
+    });
+  };
+
+  const choose = async (name: string) => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name }));
+    });
+  };
+
+  it("names a new workspace while others are open, rather than only when there are none", async () => {
+    workspaces = [{ label: "workspace-1", title: "New Workspace 1 — 1 sequence" }];
+    const { send, create } = spies();
+    render(<AddToWorkspace />);
+    await click();
+    // The one that is open is offered, and so is a box for a name of its own.
+    const box = screen.getByLabelText("Name for a new workspace") as HTMLInputElement;
+    expect(box.placeholder).toBe("New Workspace 2");
+    fireEvent.change(box, { target: { value: "pRS416 build" } });
+    await act(async () => {
+      fireEvent.keyDown(box, { key: "Enter" });
+    });
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ path: "/d/pUC.gbk" }), "pRS416 build");
+    expect(send).not.toHaveBeenCalled();
+    expect(useWorkspace.getState().notice?.text).toBe("Added pUC to pRS416 build");
+  });
+
+  it("with no workspace open, it offers a box to name the first one", async () => {
+    workspaces = [];
+    const { send, create } = spies();
+    render(<AddToWorkspace />);
+    await click();
+    expect(create).not.toHaveBeenCalled();
+    // Nothing is said about there being no workspace: the box says it.
+    const box = screen.getByLabelText("Name for a new workspace") as HTMLInputElement;
+    expect(box.placeholder).toBe("New Workspace 1");
+    expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["+ New Workspace"]);
+    fireEvent.change(box, { target: { value: "  Coa4 cloning  " } });
+    await act(async () => {
+      fireEvent.keyDown(box, { key: "Enter" });
+    });
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ path: "/d/pUC.gbk" }), "Coa4 cloning");
+    expect(send).not.toHaveBeenCalled();
+    expect(useWorkspace.getState().notice?.text).toBe("Added pUC to Coa4 cloning");
+  });
+
+  it("names it for the user when nothing is typed, counting past the ones already open", async () => {
+    workspaces = [];
+    const { create } = spies();
+    render(<AddToWorkspace />);
+    await click();
+    await choose("+ New Workspace");
+    expect(create).toHaveBeenCalledWith(expect.anything(), "New Workspace 1");
+    expect(useWorkspace.getState().notice?.text).toBe("Added pUC to New Workspace 1");
+
+    // One of that name is open now, so the next is 2.
+    workspaces = [{ label: "workspace-1", title: "New Workspace 1 — 1 sequence" }];
+    await click();
+    await choose("+ New Workspace");
+    expect(create).toHaveBeenLastCalledWith(expect.anything(), "New Workspace 2");
+  });
+
+  it("with one workspace open, it still asks: that one or a new one", async () => {
+    workspaces = [{ label: "workspace-1", title: "Workspace 1 — 2 sequences" }];
+    const { send, create } = spies();
+    render(<AddToWorkspace />);
+    await click();
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual([
+      "Workspace 1 — 2 sequences",
+      "+ New Workspace",
+    ]);
+    await choose("Workspace 1 — 2 sequences");
+    expect(send).toHaveBeenCalledWith("workspace-1", expect.objectContaining({ path: "/d/pUC.gbk" }));
+    expect(create).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(useWorkspace.getState().notice?.text).toBe("Added pUC to Workspace 1");
+  });
+
+  it("lists every open workspace; clicking the button again closes the menu", async () => {
+    workspaces = [
+      { label: "workspace-1", title: "Workspace 1 — 2 sequences" },
+      { label: "workspace-3", title: "Workspace 3 — 1 sequence" },
+    ];
+    const { send, create } = spies();
+    render(<AddToWorkspace />);
+    await click();
+    const items = screen.getAllByRole("menuitem").map((b) => b.textContent);
+    expect(items).toEqual(["Workspace 1 — 2 sequences", "Workspace 3 — 1 sequence", "+ New Workspace"]);
+    await click();
+    expect(screen.queryByRole("menu")).toBeNull();
+    await click();
+    await choose("Workspace 3 — 1 sequence");
+    expect(send).toHaveBeenCalledWith("workspace-3", expect.objectContaining({ path: "/d/pUC.gbk" }));
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("sends the sequence as it is now, edits included", async () => {
+    workspaces = [{ label: "workspace-1", title: "Workspace 1" }];
+    const { send } = spies();
+    const store = useWorkspace.getState().docs[0].store;
+    const feature = { ...store.getState().doc.record.features[1], label: "Mine" };
+    store.getState().addFeature(feature);
+    render(<AddToWorkspace />);
+    await click();
+    await choose("Workspace 1");
+    const sent = send.mock.calls[0][1] as OpenedFile;
+    expect(sent.record.features[sent.record.features.length - 1].label).toBe("Mine");
+  });
+});

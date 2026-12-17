@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The app's icon: the plasmid from the start page (app/src/components/Welcome.tsx).
+  A circular backbone with two features on it, one on each strand's side.
+  The backbone is a shade heavier than on the start page so that the ring still
+  reads at 16 px, where a hairline would disappear.
+
+  Regenerate every size from here with:  cd app && npx tauri icon src-tauri/app-icon.svg
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 96 96">
+  <circle cx="48" cy="48" r="34" fill="none" stroke="#6b7280" stroke-width="4.5" />
+  <path d="M48 14 A34 34 0 0 1 82 48" fill="none" stroke="#e8a33d" stroke-width="10" stroke-linecap="butt" />
+  <path d="M70 74 A34 34 0 0 1 26 74" fill="none" stroke="#5aa469" stroke-width="10" stroke-linecap="butt" />
+</svg>

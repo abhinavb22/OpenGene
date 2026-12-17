@@ -1,0 +1,315 @@
+LOCUS       sample_1                6463 bp    DNA     circular SYN 14-DEC-2026
+DEFINITION  sample_1.
+ACCESSION   sample_1
+VERSION     sample_1
+KEYWORDS    .
+SOURCE
+  ORGANISM  .
+            .
+COMMENT     Annotated with pLannotate v2.0.0
+FEATURES             Location/Qualifiers
+     misc_feature    complement(4788..5291)
+                     /note="pLannotate"
+                     /label="CEN/ARS"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="misc_feature"
+                     /description="S. cerevisiae CEN6 centromere fused to an
+                     autonomously replicating sequence"
+     rep_origin      2921..3349
+                     /note="pLannotate"
+                     /label="f1 ori"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="rep_origin"
+                     /description="f1 bacteriophage origin of replication;
+                     arrow indicates direction of (+) strand synthesis "
+     CDS             5433..6293
+                     /note="pLannotate"
+                     /label="AmpR"
+                     /database="snapgene"
+                     /identity="99.8"
+                     /match_length="99.0"
+                     /fragment="False"
+                     /other="CDS"
+                     /description="β-lactamase; bla; confers resistance to
+                     ampicillin, carbenicillin, and related antibiotics"
+     CDS             complement(3507..4310)
+                     /note="pLannotate"
+                     /label="URA3"
+                     /database="snapgene"
+                     /identity="99.8"
+                     /match_length="99.0"
+                     /fragment="False"
+                     /other="CDS"
+                     /description="orotidine-5'-phosphate decarboxylase,
+                     required for uracil biosynthesis; S. cerevisiae URA3;
+                     yeast auxotrophic marker, counterselectable with
+                     5-fluoroorotic acid (5-FOA)"
+     promoter        complement(4311..4526)
+                     /note="pLannotate"
+                     /label="URA3 promoter"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="promoter"
+                     /description="S. cerevisiae URA3"
+     rep_origin      1..589
+                     /note="pLannotate"
+                     /label="ori"
+                     /database="snapgene"
+                     /identity="99.8"
+                     /match_length="99.0"
+                     /fragment="False"
+                     /other="rep_origin"
+                     /description="high-copy-number ColE1/pMB1/pBR322/pUC
+                     origin of replication "
+     promoter        5328..5432
+                     /note="pLannotate"
+                     /label="AmpR promoter"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="promoter"
+                     /description="bla"
+     CDS             1817..2077
+                     /note="pLannotate"
+                     /label="COA4_HUMAN"
+                     /database="swissprot"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="CDS"
+                     /description="Protein evidence at protein level:
+                     Swiss-Prot protein existence level 1. Putative COX
+                     assembly factor. From Homo sapiens (Human)."
+     CDS             2762..2917
+                     /note="pLannotate"
+                     /label="lacZα (fragment)"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="89.7"
+                     /fragment="True"
+                     /other="CDS"
+                     /description="LacZα fragment of β-galactosidase; lacZ
+                     fragment"
+     promoter        913..943
+                     /note="pLannotate"
+                     /label="lac promoter"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="promoter"
+                     /description="promoter for the E. coli lac operon"
+     protein_bind    877..898
+                     /note="pLannotate"
+                     /label="CAP binding site"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="protein_bind"
+                     /description="CAP binding activates transcription in the
+                     presence of cAMP. E. coli catabolite activator protein"
+     promoter        complement(2736..2754)
+                     /note="pLannotate"
+                     /label="T7 promoter"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="promoter"
+                     /description="promoter for bacteriophage T7 RNA
+                     polymerase"
+     promoter        1012..1030
+                     /note="pLannotate"
+                     /label="T3 promoter"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="promoter"
+                     /description="promoter for bacteriophage T3 RNA
+                     polymerase"
+     protein_bind    951..967
+                     /note="pLannotate"
+                     /label="lac operator"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="protein_bind"
+                     /description="The lac repressor binds to the lac operator
+                     to inhibit transcription in E. coli. This inhibition can
+                     be relieved by adding lactose or
+                     isopropyl-β-D-thiogalactopyranoside (IPTG). lac repressor
+                     encoded by lacI"
+     CDS             complement(1051..1416)
+                     /note="pLannotate"
+                     /label="MSC3_YEAST (fragment)"
+                     /database="swissprot"
+                     /identity="100.0"
+                     /match_length="16.0"
+                     /fragment="True"
+                     /other="CDS"
+                     /description="Protein evidence at protein level:
+                     Swiss-Prot protein existence level 1. May be involved in
+                     the control of meiotic sister-chromatid recombination.
+                     From Saccharomyces cerevisiae (strain ATCC 204508 / S288c)
+                     (Baker's yeast)."
+     CDS             772..864
+                     /note="pLannotate"
+                     /label="lacI (fragment)"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="8.0"
+                     /fragment="True"
+                     /other="CDS"
+                     /description="lac repressor; lacI; The lac repressor binds
+                     to the lac operator to inhibit transcription in E. coli.
+                     This inhibition can be relieved by adding lactose or
+                     isopropyl-β-D-thiogalactopyranoside (IPTG)."
+     CDS             complement(4685..4720)
+                     /note="pLannotate"
+                     /label="rop (fragment)"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="18.8"
+                     /fragment="True"
+                     /other="CDS"
+                     /description="Rop protein, which maintains plasmids at low
+                     copy number; rop"
+     repeat_region   complement(749..760)
+                     /note="pLannotate"
+                     /label="AAV2 ITR (fragment)"
+                     /database="itrs"
+                     /identity="100.0"
+                     /match_length="8.0"
+                     /fragment="True"
+                     /other="repeat_region"
+                     /description="AAV2 ITR Flip"
+     primer_bind     1817..1841
+                     /label="Coa4-fwd"
+                     /note="color: black; sequence:
+                     gggtttggatccATGTCTACCTCTGTTCCACAAGGTC"
+     primer_bind     complement(2052..2076)
+                     /label="Coa4-rev"
+                     /note="color: black; sequence:
+                     gggtttgagctcTGATGAGCACCAGCTTGTTCTTGAC"
+ORIGIN
+        1 ttgagatcct ttttttctgc gcgtaatctg ctgcttgcaa acaaaaaaac caccgctacc
+       61 agcggtggtt tgtttgccgg atcaagagct accaactctt tttccgaagg taactggctt
+      121 cagcagagcg cagataccaa atactgttct tctagtgtag ccgtagttag gccaccactt
+      181 caagaactct gtagcaccgc ctacatacct cgctctgcta atcctgttac cagtggctgc
+      241 tgccagtggc gataagtcgt gtcttaccgg gttggactca agacgatagt taccggataa
+      301 ggcgcagcgg tcgggctgaa cggggggttc gtgcacacag cccagcttgg agcgaacgac
+      361 ctacaccgaa ctgagatacc tacagcgtga gctatgagaa agcgccacgc ttcccgaagg
+      421 gagaaaggcg gacaggtatc cggtaagcgg cagggtcgga acaggagagc gcacgaggga
+      481 gcttccaggg ggaaacgcct ggtatcttta tagtcctgtc gggtttcgcc acctctgact
+      541 tgagcgtcga tttttgtgat gctcgtcagg ggggcggagc ctatggaaaa acgccagcaa
+      601 cgcggccttt ttacggttcc tggccttttg ctggcctttt gctcacatgt tctttcctgc
+      661 gttatcccct gattctgtgg ataaccgtat taccgccttt gagtgagctg ataccgctcg
+      721 ccgcagccga acgaccgagc gcagcgagtc agtgagcgag gaagcggaag agcgcccaat
+      781 acgcaaaccg cctctccccg cgcgttggcc gattcattaa tgcagctggc acgacaggtt
+      841 tcccgactgg aaagcgggca gtgagcgcaa cgcaattaat gtgagttagc tcactcatta
+      901 ggcaccccag gctttacact ttatgcttcc ggctcgtatg ttgtgtggaa ttgtgagcgg
+      961 ataacaattt cacacaggaa acagctatga ccatgattac gccaagcgcg caattaaccc
+     1021 tcactaaagg gaacaaaagc tggagctcct cccattagta gtataaccgg gcgggtgtaa
+     1081 atggtactct ccgctccttt gcgacctcaa cgagtaagtc ttctgtgaat actgcttagc
+     1141 tgctgccctg gacgttggcg gagcggcaga ggatgtggaa agccttcttc ctgggctctt
+     1201 taccgaactt ctttgtctcg gtattgaagg tgcatgacta accagcgagt gcgaccttga
+     1261 gtaattggtt cgatccggtg atgcggcaga agcagcagag gcagcagcag cagagagctg
+     1321 aggacttttg ttataatctt catggttctg atagtagtaa tcatacctag ataaatcagg
+     1381 taccctcctg tccctctttg taaaaccaaa taccattttc aactttcttg atcaacagaa
+     1441 tgtctttgtt tgtttattct agtgaaaaaa tagaagtaaa aagcaatcaa tataagcaac
+     1501 gtgaaacgat cgaaggaaac taaaagaggt ttgatgttag aagaattgat taacaccaaa
+     1561 tcaagcaatt tattgaagta tgggtccctg atgtttgtcc ttctcgttct tgctttccct
+     1621 cccctcttct catccattcg cttcatttat gcttttattt tcttcttttt tttctcacaa
+     1681 caaatgtccg aaacaaaaaa aggggcctca gccattaaag gtagtgaaag gcacttctaa
+     1741 gagttgcgcc aaacaaggga agattaaagg gaaagaaaag ctctggcagg ctaaaactgg
+     1801 cagactggtc actagtatgt ctacctctgt tccacaaggt catacttgga ctcaaagggt
+     1861 taagaaagat gatgaagagg aagatccatt ggaccagttg atttctagat ctggttgtgc
+     1921 tgcttctcat ttcgctgttc aagaatgtat ggctcaacat caagattgga gacaatgtca
+     1981 accacaagtt caagctttta aggactgcat gtctgaacaa caagctagaa ggcaagaaga
+     2041 attgcaaaga cgtcaagaac aagctggtgc tcatcatttg gaaggtaaac ctattccaaa
+     2101 tccattgcta ggtttggact ctacctaagg atcccaccac catcatcatc acggataccc
+     2161 gtatgatgtt ccggattacg ctggctaccc atacgacgtc ccagactacg ctggctaccc
+     2221 atacgacgtc tcagactacg cttaagcatg caggtgcggc ttgcaatccc ttttttactt
+     2281 tcaattctcc gttaggttat ttattctact acacgcagtt tttttttttc aatgggttat
+     2341 atatctctaa tatatacaca tttatatgtt tagacttata cagaagcaaa aaaaaatgca
+     2401 aaagaagctt agtgttcata attcttcact cacgtcatgt tatatatttg ttaagcgtag
+     2461 cttcagtata tatagagatt ttcctttggc ggggtaaggg tctgtgaact ttagggaaat
+     2521 agaataaacg taagttaaag gtgacaagct cggatcgtca tctttcaatt atcaccccaa
+     2581 aagatattgt aaaaaagcaa gttcaatctc gtttgttaca tttgtcccgt atttctacta
+     2641 attcaggcaa aaaaggaaag tcctacagca aaagaggcaa aagtacagta tggaaatcga
+     2701 tggcaacact ctggtgctag cggtacccaa ttcgccctat agtgagtcgt attacgcgcg
+     2761 ctcactggcc gtcgttttac aacgtcgtga ctgggaaaac cctggcgtta cccaacttaa
+     2821 tcgccttgca gcacatcccc ctttcgccag ctggcgtaat agcgaagagg cccgcaccga
+     2881 tcgcccttcc caacagttgc gcagcctgaa tggcgaatgg acgcgccctg tagcggcgca
+     2941 ttaagcgcgg cgggtgtggt ggttacgcgc agcgtgaccg ctacacttgc cagcgcccta
+     3001 gcgcccgctc ctttcgcttt cttcccttcc tttctcgcca cgttcgccgg ctttccccgt
+     3061 caagctctaa atcgggggct ccctttaggg ttccgattta gtgctttacg gcacctcgac
+     3121 cccaaaaaac ttgattaggg tgatggttca cgtagtgggc catcgccctg atagacggtt
+     3181 tttcgccctt tgacgttgga gtccacgttc tttaatagtg gactcttgtt ccaaactgga
+     3241 acaacactca accctatctc ggtctattct tttgatttat aagggatttt gccgatttcg
+     3301 gcctattggt taaaaaatga gctgatttaa caaaaattta acgcgaattt taacaaaata
+     3361 ttaacgctta caatttcctg atgcggtatt ttctccttac gcatctgtgc ggtatttcac
+     3421 accgcatagg gtaataactg atataattaa attgaagctc taatttgtga gtttagtata
+     3481 catgcattta cttataatac agttttttag ttttgctggc cgcatcttct caaatatgct
+     3541 tcccagcctg cttttctgta acgttcaccc tctaccttag catcccttcc ctttgcaaat
+     3601 agtcctcttc caacaataat aatgtcagat cctgtagaga ccacatcatc cacggttcta
+     3661 tactgttgac ccaatgcgtc tcccttgtca tctaaaccca caccgggtgt cataatcaac
+     3721 caatcgtaac cttcatctct tccacccatg tctctttgag caataaagcc gataacaaaa
+     3781 tctttgtcgc tcttcgcaat gtcaacagta cccttagtat attctccagt agatagggag
+     3841 cccttgcatg acaattctgc taacatcaaa aggcctctag gttcctttgt tacttcttct
+     3901 gccgcctgct tcaaaccgct aacaatacct gggcccacca caccgtgtgc attcgtaatg
+     3961 tctgcccatt ctgctattct gtatacaccc gcagagtact gcaatttgac tgtattacca
+     4021 atgtcagcaa attttctgtc ttcgaagagt aaaaaattgt acttggcgga taatgccttt
+     4081 agcggcttaa ctgtgccctc catggaaaaa tcagtcaaga tatccacatg tgtttttagt
+     4141 aaacaaattt tgggacctaa tgcttcaact aactccagta attccttggt ggtacgaaca
+     4201 tccaatgaag cacacaagtt tgtttgcttt tcgtgcatga tattaaatag cttggcagca
+     4261 acaggactag gatgagtagc agcacgttcc ttatatgtag ctttcgacat gatttatctt
+     4321 cgtttcctgc aggtttttgt tctgtgcagt tgggttaaga atactgggca atttcatgtt
+     4381 tcttcaacac tacatatgcg tatatatacc aatctaagtc tgtgctcctt ccttcgttct
+     4441 tccttctgtt cggagattac cgaatcaaaa aaatttcaag gaaaccgaaa tcaaaaaaaa
+     4501 gaataaaaaa aaaatgatga attgaaaagg tggtatggtg cactctcagt acaatctgct
+     4561 ctgatgccgc atagttaagc cagccccgac acccgccaac acccgctgac gcgccctgac
+     4621 gggcttgtct gctcccggca tccgcttaca gacaagctgt gaccgtctcc gggagctgca
+     4681 tgtgtcagag gttttcaccg tcatcaccga aacgcgcgag acgaaagggc ctcgtgatac
+     4741 gcctattttt ataggttaat gtcatgataa taatggtttc ttagacggat cgcttgcctg
+     4801 taacttacac gcgcctcgta tcttttaatg atggaataat ttgggaattt actctgtgtt
+     4861 tatttatttt tatgttttgt atttggattt tagaaagtaa ataaagaagg tagaagagtt
+     4921 acggaatgaa gaaaaaaaaa taaacaaagg tttaaaaaat ttcaacaaaa agcgtacttt
+     4981 acatatatat ttattagaca agaaaagcag attaaataga tatacattcg attaacgata
+     5041 agtaaaatgt aaaatcacag gattttcgtg tgtggtcttc tacacagaca agatgaaaca
+     5101 attcggcatt aatacctgag agcaggaaga gcaagataaa aggtagtatt tgttggcgat
+     5161 ccccctagag tcttttacat cttcggaaaa caaaaactat tttttcttta atttcttttt
+     5221 ttactttcta tttttaattt atatatttat attaaaaaat ttaaattata attattttta
+     5281 tagcacgtga tgaaaaggac ccaggtggca cttttcgggg aaatgtgcgc ggaaccccta
+     5341 tttgtttatt tttctaaata cattcaaata tgtatccgct catgagacaa taaccctgat
+     5401 aaatgcttca ataatattga aaaaggaaga gtatgagtat tcaacatttc cgtgtcgccc
+     5461 ttattccctt ttttgcggca ttttgccttc ctgtttttgc tcacccagaa acgctggtga
+     5521 aagtaaaaga tgctgaagat cagttgggtg cacgagtggg ttacatcgaa ctggatctca
+     5581 acagcggtaa gatccttgag agttttcgcc ccgaagaacg ttttccaatg atgagcactt
+     5641 ttaaagttct gctatgtggc gcggtattat cccgtattga cgccgggcaa gagcaactcg
+     5701 gtcgccgcat acactattct cagaatgact tggttgagta ctcaccagtc acagaaaagc
+     5761 atcttacgga tggcatgaca gtaagagaat tatgcagtgc tgccataacc atgagtgata
+     5821 acactgcggc caacttactt ctgacaacga tcggaggacc gaaggagcta accgcttttt
+     5881 tgcacaacat gggggatcat gtaactcgcc ttgatcgttg ggaaccggag ctgaatgaag
+     5941 ccataccaaa cgacgagcgt gacaccacga tgcctgtagc aatggcaaca acgttgcgca
+     6001 aactattaac tggcgaacta cttactctag cttcccggca acaattaata gactggatgg
+     6061 aggcggataa agttgcagga ccacttctgc gctcggccct tccggctggc tggtttattg
+     6121 ctgataaatc tggagccggt gagcgtgggt ctcgcggtat cattgcagca ctggggccag
+     6181 atggtaagcc ctcccgtatc gtagttatct acacgacggg gagtcaggca actatggatg
+     6241 aacgaaatag acagatcgct gagataggtg cctcactgat taagcattgg taactgtcag
+     6301 accaagttta ctcatatata ctttagattg atttaaaact tcatttttaa tttaaaagga
+     6361 tctaggtgaa gatccttttt gataatctca tgaccaaaat cccttaacgt gagttttcgt
+     6421 tccactgagc gtcagacccc gtagaaaaga tcaaaggatc ttc
+//

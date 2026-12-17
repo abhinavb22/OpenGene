@@ -1,0 +1,48 @@
+import { useDoc } from "../store";
+import { formatBp, gcPercent, selectedBases, selectionLength } from "../lib/seq";
+import { orfsFor } from "../lib/orfs";
+
+export function StatusBar() {
+  const doc = useDoc((s) => s.doc);
+  const selection = useDoc((s) => s.selection);
+  const selectedFeature = useDoc((s) => s.selectedFeature);
+  const selectedCodons = useDoc((s) => s.selectedCodons);
+  const showOrfs = useDoc((s) => s.showOrfs);
+  const orfFrames = useDoc((s) => s.orfFrames);
+  const orfMinLength = useDoc((s) => s.orfMinLength);
+  const view = useDoc((s) => s.view);
+  if (!doc) return <footer className="statusbar" />;
+
+  const { record } = doc;
+  const seqLen = record.sequence.length;
+  const warnings = record.warnings ?? [];
+
+  let selectionText = "";
+  if (selection && selection.start === selection.end) {
+    selectionText = `Position ${formatBp(selection.start)}`;
+  } else if (selection) {
+    const len = selectionLength(selection, seqLen);
+    const gc = gcPercent(selectedBases(selection, record.sequence));
+    const name = selectedFeature != null ? `${record.features[selectedFeature].label} · ` : "";
+    const aa = selectedCodons ? `${formatBp(selectedCodons.length)} aa · ` : "";
+    selectionText = `${name}${aa}${formatBp(selection.start + 1)}..${formatBp(selection.end)} · ${formatBp(len)} bp · GC ${gc.toFixed(1)}%`;
+  }
+
+  return (
+    <footer className="statusbar">
+      <span>
+        {formatBp(seqLen)} bp · {record.topology} · {record.features.filter((f) => f.kind !== "source").length} features ·
+        GC {gcPercent(record.sequence).toFixed(1)}%
+        {doc.recordCount > 1 && ` · showing record 1 of ${doc.recordCount}`}
+        {showOrfs && view === "sequence" && ` · ${orfsFor(record, orfFrames, orfMinLength).length} ORFs longer than ${orfMinLength} aa`}
+      </span>
+      {warnings.length > 0 && (
+        <span className="warning" title={warnings.join("\n")}>
+          ⚠ {warnings.length} {warnings.length === 1 ? "warning" : "warnings"}
+        </span>
+      )}
+      <span className="spacer" />
+      <span className="selection-info">{selectionText}</span>
+    </footer>
+  );
+}

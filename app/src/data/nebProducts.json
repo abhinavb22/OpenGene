@@ -1,0 +1,281 @@
+{
+ "source": "https://tmapi.neb.com/docs/productcodes",
+ "fetched": "2026-12-14",
+ "products": [
+  {
+   "code": "hstaq-0",
+   "name": "Hot Start Taq DNA Polymerase",
+   "catalog": "M0495"
+  },
+  {
+   "code": "hstaq-1",
+   "name": "Hot Start Taq DNA Polymerase 2X Master Mix",
+   "catalog": "M0496"
+  },
+  {
+   "code": "onetaq-0",
+   "name": "OneTaq DNA Polymerase (Standard Buffer)",
+   "catalog": "M0480"
+  },
+  {
+   "code": "onetaq-1",
+   "name": "OneTaq DNA Polymerase (GC Buffer)",
+   "catalog": "M0480"
+  },
+  {
+   "code": "onetaq-2",
+   "name": "OneTaq 2X Master Mix with Standard Buffer",
+   "catalog": "M0482"
+  },
+  {
+   "code": "onetaq-3",
+   "name": "OneTaq 2X Master Mix with GC Buffer",
+   "catalog": "M0483"
+  },
+  {
+   "code": "onetaq-4",
+   "name": "OneTaq Quick-Load 2X Master Mix with Standard Buffer",
+   "catalog": "M0486"
+  },
+  {
+   "code": "onetaq-5",
+   "name": "OneTaq Quick-Load 2X Master Mix with GC Buffer",
+   "catalog": "M0487"
+  },
+  {
+   "code": "onetaqhs-0",
+   "name": "OneTaq Hot Start DNA Polymerase  (Standard Buffer)",
+   "catalog": "M0481"
+  },
+  {
+   "code": "onetaqhs-1",
+   "name": "OneTaq Hot Start DNA Polymerase  (GC Buffer)",
+   "catalog": "M0481"
+  },
+  {
+   "code": "onetaqhs-2",
+   "name": "OneTaq Hot Start 2X Master Mix with Standard Buffer",
+   "catalog": "M0484"
+  },
+  {
+   "code": "onetaqhs-3",
+   "name": "OneTaq Hot Start 2X Master Mix with GC Buffer",
+   "catalog": "M0485"
+  },
+  {
+   "code": "onetaqhs-4",
+   "name": "OneTaq Hot Start Quick-Load 2X Master Mix with Standard Buffer",
+   "catalog": "M0488"
+  },
+  {
+   "code": "onetaqhs-5",
+   "name": "OneTaq Hot Start Quick-Load 2X Master Mix with GC Buffer",
+   "catalog": "M0489"
+  },
+  {
+   "code": "taq-0",
+   "name": "Taq DNA Polymerase with Standard Taq Buffer",
+   "catalog": "M0273"
+  },
+  {
+   "code": "taq-1",
+   "name": "Taq DNA Polymerase with Standard (Mg-free) Buffer",
+   "catalog": "M0320"
+  },
+  {
+   "code": "taq-2",
+   "name": "Taq DNA Polymerase with Thermopol Buffer",
+   "catalog": "M0267"
+  },
+  {
+   "code": "taq-3",
+   "name": "Taq DNA Polymerase with Thermopol II (Mg-free) Buffer",
+   "catalog": "M0321"
+  },
+  {
+   "code": "taqmaster-0",
+   "name": "Taq 2X Master Mix",
+   "catalog": "M0270"
+  },
+  {
+   "code": "taqmaster-1",
+   "name": "Taq 5X Master Mix",
+   "catalog": "M0285"
+  },
+  {
+   "code": "taqquickload-0",
+   "name": "QuickLoad Taq 2X Master Mix",
+   "catalog": "M0271"
+  },
+  {
+   "code": "taqpcrkit-0",
+   "name": "Taq PCR Kit (with Controls)",
+   "catalog": "E5000"
+  },
+  {
+   "code": "ctaq-0",
+   "name": "Crimson Taq DNA Polymerase",
+   "catalog": "M0324"
+  },
+  {
+   "code": "ctaq-1",
+   "name": "Crimson Taq DNA Polymerase with Mg-free Buffer",
+   "catalog": "M0325"
+  },
+  {
+   "code": "lataq-0",
+   "name": "LongAmp Taq DNA Polymerase",
+   "catalog": "M0323"
+  },
+  {
+   "code": "lataq-1",
+   "name": "LongAmp Taq 2X Master Mix",
+   "catalog": "M0287"
+  },
+  {
+   "code": "lataq-2",
+   "name": "LongAmp Taq PCR Kit",
+   "catalog": "E5200"
+  },
+  {
+   "code": "lataq-3",
+   "name": "Crimson LongAmp Taq DNA Polymerase",
+   "catalog": "M0326"
+  },
+  {
+   "code": "hktaq-0",
+   "name": "Hemo KlenTaq",
+   "catalog": "M0332"
+  },
+  {
+   "code": "multiplex-0",
+   "name": "Multiplex PCR Master Mix",
+   "catalog": "M0284"
+  },
+  {
+   "code": "vent-0",
+   "name": "Vent DNA Polymerase",
+   "catalog": "M0254"
+  },
+  {
+   "code": "vent-1",
+   "name": "Vent (exo-) DNA Polymerase",
+   "catalog": "M0257"
+  },
+  {
+   "code": "deepvent-0",
+   "name": "Deep Vent DNA Polymerase",
+   "catalog": "M0258"
+  },
+  {
+   "code": "deepvent-1",
+   "name": "Deep Vent (exo-) Polymerase",
+   "catalog": "M0259"
+  },
+  {
+   "code": "phusion-1",
+   "name": "Phusion High-Fidelity DNA Polymerase (GC Buffer)",
+   "catalog": "M0530"
+  },
+  {
+   "code": "phusion-0",
+   "name": "Phusion High-Fidelity DNA Polymerase (HF Buffer)",
+   "catalog": "M0530"
+  },
+  {
+   "code": "phusion-3",
+   "name": "Phusion High-Fidelity PCR Kit (GC Buffer)",
+   "catalog": "E0553"
+  },
+  {
+   "code": "phusion-2",
+   "name": "Phusion High-Fidelity PCR Kit (HF Buffer)",
+   "catalog": "E0553"
+  },
+  {
+   "code": "phusion-5",
+   "name": "Phusion High-Fidelity PCR Master Mix (GC Buffer)",
+   "catalog": "M0532"
+  },
+  {
+   "code": "phusion-4",
+   "name": "Phusion High-Fidelity PCR Master Mix (HF Buffer)",
+   "catalog": "M0531"
+  },
+  {
+   "code": "epimarkhs-0",
+   "name": "EpiMark Hot Start Taq DNA Polymerase",
+   "catalog": "M0490"
+  },
+  {
+   "code": "phusionflex-0",
+   "name": "Phusion Hot Start Flex DNA Polymerase (HF Buffer)",
+   "catalog": "M0535"
+  },
+  {
+   "code": "phusionflex-1",
+   "name": "Phusion Hot Start Flex DNA Polymerase (GC Buffer)",
+   "catalog": "M0535"
+  },
+  {
+   "code": "phusionflex-2",
+   "name": "Phusion Hot Start Flex 2X Master Mix",
+   "catalog": "M0536"
+  },
+  {
+   "code": "lahstaq-0",
+   "name": "LongAmp Hot Start Taq DNA Polymerase",
+   "catalog": "M0534"
+  },
+  {
+   "code": "lahstaq-1",
+   "name": "LongAmp Hot Start Taq 2X Master Mix",
+   "catalog": "M0533"
+  },
+  {
+   "code": "q5-0",
+   "name": "Q5 High-Fidelity DNA Polymerase",
+   "catalog": "M0491"
+  },
+  {
+   "code": "q5-1",
+   "name": "Q5 High-Fidelity 2X Master Mix",
+   "catalog": "M0492"
+  },
+  {
+   "code": "q5hs-0",
+   "name": "Q5 Hot Start High-Fidelity DNA Polymerase",
+   "catalog": "M0493"
+  },
+  {
+   "code": "q5hs-1",
+   "name": "Q5 Hot Start High-Fidelity 2X Master Mix",
+   "catalog": "M0494"
+  },
+  {
+   "code": "q5u-0",
+   "name": "Q5U Hot Start High-Fidelity DNA Polymerase",
+   "catalog": "M0515"
+  },
+  {
+   "code": "q5bd-0",
+   "name": "Q5 Blood Direct 2X Master Mix",
+   "catalog": "M0500"
+  },
+  {
+   "code": "q5xt-0",
+   "name": "Q5-XT Hot Start High Fidelity 2X Master Mix",
+   "catalog": "M2499"
+  },
+  {
+   "code": "custom",
+   "name": "custom buffer - requires monosalt value",
+   "catalog": "na"
+  },
+  {
+   "code": "default",
+   "name": "default 50mM Na+ buffer",
+   "catalog": "na"
+  }
+ ]
+}

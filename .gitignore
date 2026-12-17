@@ -1,0 +1,16 @@
+# Rust
+/target/
+app/src-tauri/target/
+
+# Node
+node_modules/
+dist/
+dist-ssr/
+*.local
+*.log
+
+# Tauri generated
+app/src-tauri/gen/schemas/
+
+# macOS
+.DS_Store

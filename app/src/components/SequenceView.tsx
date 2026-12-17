@@ -1,0 +1,1114 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactElement,
+} from "react";
+import { useDoc, useDocStore, useWorkspace } from "../store";
+import {
+  FONT_SIZE,
+  ROW,
+  baseX,
+  boundaryAtX,
+  boundaryX,
+  buildRows,
+  sequenceMetrics,
+  rowAtY,
+  rowGeometry,
+  SITE_LANE,
+  type Metrics,
+  type Row,
+  type RowGeometry,
+} from "../lib/sequenceLayout";
+import { PROTEIN_COLORS, complement, featureColor, formatBp, isDirectional, selectionRanges, textColorOn } from "../lib/seq";
+import { aminoAcidName, codonBases, isTranslatable, translateFeature, type Codon } from "../lib/translate";
+import { orfColor, orfsFor, type Orf } from "../lib/orfs";
+import { traceLetters, type TraceRow } from "../lib/trace";
+import { useElementSize, useTextWidth } from "../lib/hooks";
+import type { Feature, Primer, Selection } from "../types";
+import { FeatureTooltip } from "./FeatureTooltip";
+import { useSites } from "./useSites";
+import { primerBaseAt, primerStats, primerTail } from "../lib/primers";
+import { cutPosition, siteDescription, type CutSite } from "../lib/enzymes";
+import { OverviewStrip } from "./OverviewStrip";
+
+const MONO = `${FONT_SIZE.default}px ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace`;
+const LABEL_FONT = '600 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, sans-serif';
+const OVERSCAN = 600; // px drawn above and below the visible area
+
+export function SequenceView() {
+  const store = useDocStore();
+  const doc = useDoc((s) => s.doc)!;
+  const selection = useDoc((s) => s.selection);
+  const selectedFeature = useDoc((s) => s.selectedFeature);
+  const hoveredFeature = useDoc((s) => s.hoveredFeature);
+  const showComplement = useDoc((s) => s.showComplement);
+  const showTranslations = useDoc((s) => s.showTranslations);
+  const showOrfs = useDoc((s) => s.showOrfs);
+  const orfFrames = useDoc((s) => s.orfFrames);
+  const orfMinLength = useDoc((s) => s.orfMinLength);
+  const revealToken = useDoc((s) => s.revealToken);
+  const selectedCodons = useDoc((s) => s.selectedCodons);
+  const seqFontSize = useWorkspace((s) => s.seqFontSize);
+  const showTraces = useDoc((s) => s.showTraces);
+  const { select, selectFeature, selectCodons, hover } = store.getState();
+
+  const [scrollRef, size] = useElementSize<HTMLDivElement>();
+  const [scrollTop, setScrollTop] = useState(0);
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  /** The amino acid under the pointer, whose codon is highlighted in the DNA. */
+  const [hoverCodon, setHoverCodon] = useState<HoveredCodon | null>(null);
+  const measureMono = useTextWidth(MONO);
+  const measureLabel = useTextWidth(LABEL_FONT);
+
+  const record = doc.record;
+  const sequence = record.sequence;
+  const seqLen = sequence.length;
+  // Width of one character per px of font size.
+  const charPerPx = useMemo(() => measureMono("ACGTACGTAC".repeat(10)) / 100 / FONT_SIZE.default, [measureMono]);
+  // The text keeps the chosen size; the rows run to the width of the pane.
+  const { fontSize, metrics } = useMemo(
+    () => sequenceMetrics(size.width, seqLen, charPerPx, seqFontSize),
+    [size.width, seqLen, charPerPx, seqFontSize],
+  );
+  useEffect(() => {
+    if (size.width)
+      store.getState().setSeqLayout({ fontSize: Math.round(fontSize * 10) / 10, basesPerRow: metrics.basesPerRow });
+  }, [fontSize, metrics.basesPerRow, size.width]);
+
+  // Codons for every coding feature, worked out once per file.
+  const translations = useMemo(() => {
+    const map = new Map<number, Codon[]>();
+    record.features.forEach((f, i) => { if (isTranslatable(f)) map.set(i, translateFeature(f, sequence)); });
+    return map;
+  }, [record, sequence]);
+
+  const sites = useSites();
+  const [hoveredSite, setHoveredSite] = useState<number | null>(null);
+  const lastPrimerClick = useRef<{ index: number; at: number } | null>(null);
+  const showPrimers = useDoc((s) => s.showPrimers);
+  const selectedPrimer = useDoc((s) => s.selectedPrimer);
+  const hoveredPrimer = useDoc((s) => s.hoveredPrimer);
+  const { selectPrimer, hoverPrimer, openPrimerDialog } = store.getState();
+  const primers = useMemo(() => (showPrimers ? record.primers : []), [record.primers, showPrimers]);
+
+  // Each trace written out base by base, so every row can slice its own part.
+  const traces = useMemo(
+    () => (showTraces ? (record.traces ?? []).map((t) => traceLetters(record, t)) : []),
+    [record, showTraces],
+  );
+
+  const orfs = useMemo(
+    () => (showOrfs ? orfsFor(record, orfFrames, orfMinLength) : []),
+    [record, showOrfs, orfFrames, orfMinLength],
+  );
+
+  const rows = useMemo(
+    () =>
+      size.width
+        ? buildRows(record.features, seqLen, record.topology, metrics.basesPerRow, {
+            showComplement,
+            directional: isDirectional,
+            translated: (i) => translations.has(i) && (showTranslations || !!record.features[i].showTranslation),
+            strips: orfs,
+            fontSize,
+            sites: sites.map((site) => ({ pos: cutPosition(site), width: measureLabel(site.group.names[0]) })),
+            charWidth: metrics.charWidth,
+            primers: primers.map((pr) => ({ start: pr.start, end: pr.end, tail: primerTail(pr).length, strand: pr.strand })),
+            traceCount: traces.length,
+          })
+        : [],
+    [
+      record,
+      seqLen,
+      metrics,
+      showComplement,
+      showTranslations,
+      translations,
+      orfs,
+      size.width,
+      fontSize,
+      sites,
+      measureLabel,
+      primers,
+      traces.length,
+    ],
+  );
+  const geometry = useMemo(
+    () => rowGeometry(showComplement, fontSize, traces.length),
+    [showComplement, fontSize, traces.length],
+  );
+  const totalHeight = rows.length ? rows[rows.length - 1].top + rows[rows.length - 1].height : 0;
+  const complementSeq = useMemo(() => complement(sequence), [sequence]);
+
+  // What the overview strip underlines: the bases on screen now.
+  const viewport = useMemo<[number, number] | null>(() => {
+    if (!rows.length || !size.height) return null;
+    const first = rows[rowAtY(rows, scrollTop)];
+    const last = rows[rowAtY(rows, scrollTop + size.height - 1)];
+    return [first.start, last.end];
+  }, [rows, scrollTop, size.height]);
+
+  /** Scroll so that base sits in the middle of the view, for the strip. */
+  const goTo = useCallback(
+    (base: number) => {
+      const el = scrollRef.current;
+      if (!el || !rows.length) return;
+      const row = rows[Math.min(rows.length - 1, Math.floor(base / metrics.basesPerRow))];
+      el.scrollTo({ top: Math.max(0, row.top - (el.clientHeight - row.height) / 2) });
+    },
+    [rows, metrics.basesPerRow],
+  );
+
+  // Scroll the selection into view when another view or window asks.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !selection || !rows.length) return;
+    const row = rows[Math.min(rows.length - 1, Math.floor(selection.start / metrics.basesPerRow))];
+    if (row.top < el.scrollTop || row.top + row.height > el.scrollTop + el.clientHeight) {
+      el.scrollTo({ top: Math.max(0, row.top - 40) });
+    }
+    // Only when explicitly asked, not on every selection change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealToken, rows.length]);
+
+  // ------------------------------------------------------------ selecting
+  const drag = useRef<{
+    anchor: number;
+    moved: boolean;
+    feature: number | null;
+    orf: number | null;
+    /** Pressed on a restriction-site label. */
+    site: number | null;
+    /** Pressed on a primer. */
+    primer: number | null;
+    /** Pressed on an amino acid: its strip's codons and the one pressed. */
+    aa: { codons: Codon[]; index: number } | null;
+    x: number;
+    y: number;
+  } | null>(null);
+
+  /** Codons of a strip, from its data-aa-source: "f3" (feature 3) or "o12" (ORF 12). */
+  const stripCodons = (source: string): Codon[] | undefined =>
+    source[0] === "f" ? translations.get(Number(source.slice(1))) : orfs[Number(source.slice(1))]?.codons;
+
+  /** Index of the codon in `codons` nearest to the base just right of a boundary. */
+  const codonNear = (codons: Codon[], boundary: number, fallback: number): number => {
+    const base = Math.min(boundary, seqLen - 1);
+    let best = fallback;
+    let bestDistance = Infinity;
+    codons.forEach((c, k) => {
+      for (const p of c.positions) {
+        const raw = Math.abs(p - base);
+        const distance = record.topology === "circular" ? Math.min(raw, seqLen - raw) : raw;
+        if (distance < bestDistance) { bestDistance = distance; best = k; }
+      }
+    });
+    return bestDistance <= 3 ? best : fallback;
+  };
+
+  const positionAt = (e: ReactPointerEvent): number => {
+    const box = scrollRef.current!.getBoundingClientRect();
+    const y = e.clientY - box.top + scrollRef.current!.scrollTop;
+    const row = rows[rowAtY(rows, Math.max(0, y))];
+    return row.start + boundaryAtX(metrics, e.clientX - box.left, row.end - row.start);
+  };
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !rows.length) return;
+    const target = e.target as Element;
+    const featureAttr = target.closest("[data-feature]")?.getAttribute("data-feature");
+    const orfAttr = target.closest("[data-orf]")?.getAttribute("data-orf");
+    const aaHit = target.closest("[data-aa-source]");
+    const siteAttr = target.closest("[data-site]")?.getAttribute("data-site");
+    const primerAttr = target.closest("[data-primer]")?.getAttribute("data-primer");
+    const aaCodons = aaHit ? stripCodons(aaHit.getAttribute("data-aa-source")!) : undefined;
+    const anchor = positionAt(e);
+    drag.current = {
+      anchor,
+      moved: false,
+      feature: featureAttr != null ? Number(featureAttr) : null,
+      orf: orfAttr != null ? Number(orfAttr) : null,
+      site: siteAttr != null ? Number(siteAttr) : null,
+      primer: primerAttr != null ? Number(primerAttr) : null,
+      aa:
+        aaHit && aaCodons
+          ? {
+              codons: aaCodons,
+              index: Number(aaHit.getAttribute("data-aa-index")),
+            }
+          : null,
+      x: e.clientX,
+      y: e.clientY,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.shiftKey && selection && !drag.current.aa) {
+      // Extend the current selection to here.
+      const start = Math.min(selection.start, selection.end, anchor);
+      const end = Math.max(selection.start, selection.end, anchor);
+      select({ start, end });
+      drag.current.anchor = anchor <= selection.start ? selection.end : selection.start;
+      drag.current.moved = true;
+    }
+  };
+
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    setPointer({ x: e.clientX - box.left, y: e.clientY - box.top });
+    const d = drag.current;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) return;
+    d.moved = true;
+    hover(null);
+    setHoverCodon(null);
+    const here = positionAt(e);
+    if (d.aa) {
+      // Dragging along a protein selects whole codons, in reading order.
+      const k = codonNear(d.aa.codons, here, d.aa.index);
+      selectCodons(d.aa.codons.slice(Math.min(k, d.aa.index), Math.max(k, d.aa.index) + 1));
+      return;
+    }
+    select({ start: Math.min(d.anchor, here), end: Math.max(d.anchor, here) });
+  };
+
+  const onPointerUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || d.moved) return;
+    if (d.primer != null) {
+      // A double-click opens the primer. The browser's own dblclick can land
+      // on the scroll box rather than the primer (the pointer is captured
+      // while dragging), so count the clicks here.
+      const now = Date.now();
+      const again = lastPrimerClick.current;
+      lastPrimerClick.current = { index: d.primer, at: now };
+      if (again && again.index === d.primer && now - again.at < 500) {
+        lastPrimerClick.current = null;
+        openPrimerDialog({ mode: "edit", index: d.primer });
+      } else selectPrimer(d.primer);
+      return;
+    }
+    if (d.site != null) {
+      // Clicking an enzyme selects its recognition site.
+      const site = sites[d.site];
+      select({ start: site.start, end: site.end > seqLen ? site.end - seqLen : site.end });
+    } else if (d.aa) selectCodons([d.aa.codons[d.aa.index]]);
+    else if (d.feature != null) selectFeature(d.feature);
+    else if (d.orf != null) {
+      const orf = orfs[d.orf];
+      select({ start: orf.start, end: orf.end > seqLen ? orf.end - seqLen : orf.end });
+    } else select({ start: d.anchor, end: d.anchor });
+  };
+
+  // Only rows near the visible area are drawn, so long sequences stay fast.
+  const visible = rows.filter((r) => r.top + r.height >= scrollTop - OVERSCAN && r.top <= scrollTop + size.height + OVERSCAN);
+  const hovered = hoveredFeature != null ? record.features[hoveredFeature] : null;
+
+  return (
+    <div className="sequence-view">
+      <div
+        className="sequence-scroll"
+        ref={scrollRef}
+        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onDoubleClick={(e) => {
+          const primer = (e.target as Element).closest("[data-primer]")?.getAttribute("data-primer");
+          if (primer != null) return openPrimerDialog({ mode: "edit", index: Number(primer) });
+          const index = (e.target as Element).closest("[data-feature]")?.getAttribute("data-feature");
+          if (index != null) store.getState().openFeatureDialog({ mode: "edit", index: Number(index) });
+        }}
+        onPointerLeave={() => {
+          setPointer(null);
+          setHoverCodon(null);
+          if (!drag.current) { hover(null); hoverPrimer(null); }
+        }}
+      >
+        <div className="sequence-canvas" style={{ height: totalHeight }}>
+          {visible.map((row) => (
+            <SequenceRow
+              key={row.index}
+              row={row}
+              metrics={metrics}
+              geometry={geometry}
+              width={size.width}
+              sequence={sequence}
+              complementSeq={complementSeq}
+              showComplement={showComplement}
+              selection={selection}
+              seqLen={seqLen}
+              isLastRow={row.index === rows.length - 1}
+              features={record.features}
+              translations={translations}
+              showAllTranslations={showTranslations}
+              orfs={orfs}
+              selectedFeature={selectedFeature}
+              hoveredFeature={hoveredFeature}
+              measureLabel={measureLabel}
+              onHover={(i) => !drag.current && hover(i)}
+              hoverCodon={hoverCodon}
+              onCodonHover={(c) => !drag.current && setHoverCodon(c)}
+              selectedCodons={selectedCodons}
+              fontSize={fontSize}
+              sites={sites}
+              hoveredSite={hoveredSite}
+              onSiteHover={(k) => !drag.current && setHoveredSite(k)}
+              primers={primers}
+              selectedPrimer={selectedPrimer}
+              hoveredPrimer={hoveredPrimer}
+              onPrimerHover={(k) => !drag.current && hoverPrimer(k)}
+              traces={traces}
+            />
+          ))}
+        </div>
+        {pointer && hoverCodon ? (
+          <CodonTooltip
+            hovered={hoverCodon}
+            sequence={sequence}
+            x={pointer.x}
+            y={pointer.y + (scrollRef.current?.scrollTop ?? 0)}
+          />
+        ) : (
+          hovered &&
+          pointer && (
+            <FeatureTooltip feature={hovered} seqLen={seqLen} x={pointer.x} y={pointer.y + (scrollRef.current?.scrollTop ?? 0)} />
+          )
+        )}
+      </div>
+      <OverviewStrip viewport={viewport} onGoTo={goTo} />
+    </div>
+  );
+}
+
+interface HoveredCodon {
+  codon: Codon;
+  /** Residue number within its protein, from 1. */
+  number: number;
+}
+
+function CodonTooltip({ hovered, sequence, x, y }: { hovered: HoveredCodon; sequence: string; x: number; y: number }) {
+  const { codon, number } = hovered;
+  const lo = Math.min(...codon.positions) + 1;
+  const hi = Math.max(...codon.positions) + 1;
+  const range = hi - lo === 2 ? `${formatBp(lo)}..${formatBp(hi)}` : codon.positions.map((p) => formatBp(p + 1)).join(", ");
+  return (
+    <div className="tooltip codon-tooltip" style={{ left: x + 14, top: y + 14 }}>
+      <div className="tooltip-title">
+        {aminoAcidName(codon.aa)} <span className="muted">({codon.aa})</span> · residue {number}
+      </div>
+      <div className="tooltip-meta">
+        <span className="codon-bases">{codonBases(codon, sequence)}</span> · {range} ·{" "}
+        {codon.reverse ? "bottom strand" : "top strand"}
+      </div>
+    </div>
+  );
+}
+
+interface RowProps {
+  row: Row;
+  metrics: Metrics;
+  geometry: RowGeometry;
+  width: number;
+  sequence: string;
+  complementSeq: string;
+  showComplement: boolean;
+  selection: Selection | null;
+  seqLen: number;
+  isLastRow: boolean;
+  features: Feature[];
+  translations: Map<number, Codon[]>;
+  showAllTranslations: boolean;
+  orfs: Orf[];
+  selectedFeature: number | null;
+  hoveredFeature: number | null;
+  measureLabel: (s: string) => number;
+  onHover: (index: number | null) => void;
+  hoverCodon: HoveredCodon | null;
+  onCodonHover: (codon: HoveredCodon | null) => void;
+  selectedCodons: Codon[] | null;
+  fontSize: number;
+  sites: CutSite[];
+  hoveredSite: number | null;
+  onSiteHover: (index: number | null) => void;
+  primers: Primer[];
+  selectedPrimer: number | null;
+  hoveredPrimer: number | null;
+  onPrimerHover: (index: number | null) => void;
+  /** Traces on this sequence, each written out base by base. */
+  traces: TraceRow[];
+}
+
+/** Ruler ticks under each base: small every base, taller every 5 and 10. */
+function rulerPath(m: Metrics, row: Row, y: number): string {
+  const n = row.end - row.start;
+  if (n === 0) return "";
+  let d = `M ${baseX(m, 0)} ${y} H ${baseX(m, n - 1) + m.charWidth}`;
+  for (let i = 0; i < n; i++) {
+    const position = row.start + i + 1;
+    const h = position % 10 === 0 ? 4.5 : position % 5 === 0 ? 3 : 1.5;
+    const x = (baseX(m, i) + m.charWidth / 2).toFixed(1);
+    d += ` M ${x} ${y - h} V ${y + h}`;
+  }
+  return d;
+}
+
+function SequenceRow(p: RowProps) {
+  const { row, metrics: m, geometry: g } = p;
+  const rowLength = row.end - row.start;
+
+  const groups: number[] = [];
+  for (let i = 0; i < rowLength; i += 10) groups.push(i);
+
+  // Selection highlight, clipped to this row.
+  const highlights: [number, number][] = [];
+  let caret: number | null = null;
+  if (p.selection) {
+    if (p.selection.start === p.selection.end) {
+      const pos = p.selection.start;
+      if ((pos >= row.start && pos < row.end) || (p.isLastRow && pos === row.end)) caret = pos - row.start;
+    } else {
+      for (const [s, e] of selectionRanges(p.selection, p.seqLen)) {
+        const a = Math.max(s, row.start);
+        const b = Math.min(e, row.end);
+        if (b > a) highlights.push([a - row.start, b - row.start]);
+      }
+    }
+  }
+
+  const endX = rowLength ? baseX(m, rowLength - 1) + m.charWidth + m.charWidth * 0.7 : m.left;
+
+  return (
+    <svg className="sequence-row" style={{ top: row.top }} width={p.width} height={row.height}>
+      <SiteMarks row={row} m={m} g={g} sites={p.sites} seqLen={p.seqLen} onHover={p.onSiteHover} />
+
+      {/* Forward primers sit above the top strand, reading left to right. */}
+      {row.topPrimerPieces.map((piece, i) => (
+        <PrimerMark
+          key={`fp${i}`}
+          piece={piece}
+          primer={p.primers[piece.index]}
+          row={row}
+          m={m}
+          seqLen={p.seqLen}
+          fontSize={p.fontSize}
+          y={row.aboveHeight - piece.lane * row.primerLaneHeight - 3}
+          active={p.selectedPrimer === piece.index || p.hoveredPrimer === piece.index}
+          onHover={p.onPrimerHover}
+        />
+      ))}
+
+      <g transform={`translate(0 ${row.aboveHeight})`}>
+        {p.hoveredSite != null && <SiteHighlight site={p.sites[p.hoveredSite]} row={row} m={m} g={g} seqLen={p.seqLen} />}
+        {highlights.map(([a, b], i) => (
+          <rect
+            key={i}
+            className="seq-selection"
+            x={baseX(m, a)}
+            y={ROW.padTop}
+            width={baseX(m, b - 1) + m.charWidth - baseX(m, a)}
+            height={g.strandsBottom - ROW.padTop}
+          />
+        ))}
+
+        {p.hoverCodon && <CodonHighlight codon={p.hoverCodon.codon} row={row} m={m} g={g} showComplement={p.showComplement} />}
+
+        <text
+          className="seq-position"
+          style={{ fontSize: Math.max(8, p.fontSize * 0.85) }}
+          x={m.numberRight}
+          y={g.topBaseline}
+          textAnchor="end"
+        >
+          {row.start + 1}
+        </text>
+
+        {/* 5′ and 3′ ends of each strand, at the start and end of the sequence. */}
+        {row.index === 0 && (
+          <>
+            <text className="seq-prime" style={{ fontSize: p.fontSize * 0.92 }} x={m.primeX} y={g.topBaseline}>
+              5′
+            </text>
+            {p.showComplement && (
+              <text className="seq-prime" style={{ fontSize: p.fontSize * 0.92 }} x={m.primeX} y={g.bottomBaseline}>
+                3′
+              </text>
+            )}
+          </>
+        )}
+        {p.isLastRow && rowLength > 0 && (
+          <>
+            <text className="seq-prime" style={{ fontSize: p.fontSize * 0.92 }} x={endX} y={g.topBaseline}>
+              3′
+            </text>
+            {p.showComplement && (
+              <text className="seq-prime" style={{ fontSize: p.fontSize * 0.92 }} x={endX} y={g.bottomBaseline}>
+                5′
+              </text>
+            )}
+          </>
+        )}
+
+        {groups.map((i) => {
+          const n = Math.min(10, rowLength - i);
+          return (
+            <text
+              key={i}
+              className="seq-bases"
+              style={{ fontSize: p.fontSize }}
+              x={baseX(m, i)}
+              y={g.topBaseline}
+              textLength={n * m.charWidth}
+              lengthAdjust="spacing"
+            >
+              {p.sequence.slice(row.start + i, row.start + i + n)}
+            </text>
+          );
+        })}
+
+        <path className="seq-ruler" d={rulerPath(m, row, g.rulerY)} />
+
+        {p.showComplement &&
+          groups.map((i) => {
+            const n = Math.min(10, rowLength - i);
+            return (
+              <text
+                key={`c${i}`}
+                className="seq-bases complement"
+                style={{ fontSize: p.fontSize }}
+                x={baseX(m, i)}
+                y={g.bottomBaseline}
+                textLength={n * m.charWidth}
+                lengthAdjust="spacing"
+              >
+                {p.complementSeq.slice(row.start + i, row.start + i + n)}
+              </text>
+            );
+          })}
+
+        {/* Traces, one line each under the strands: the read's own bases,
+            with the ones that disagree marked. */}
+        {p.traces.map((trace, t) => (
+          <g key={trace.name + t} className="seq-trace">
+            <title>{trace.name}</title>
+            {groups.map((i) => {
+              const n = Math.min(10, rowLength - i);
+              const letters = trace.letters.slice(row.start + i, row.start + i + n);
+              if (!letters.trim()) return null;
+              return (
+                <text
+                  key={`t${t}-${i}`}
+                  className="seq-bases trace"
+                  style={{ fontSize: p.fontSize }}
+                  x={baseX(m, i)}
+                  y={g.tracesTop + (t + 1) * g.strandHeight - Math.round(p.fontSize * 0.38)}
+                  textLength={n * m.charWidth}
+                  lengthAdjust="spacing"
+                  xmlSpace="preserve"
+                >
+                  {letters}
+                </text>
+              );
+            })}
+            {Array.from({ length: rowLength }, (_, i) => i)
+              .filter((i) => trace.wrong[row.start + i])
+              .map((i) => (
+                <rect
+                  key={`w${t}-${i}`}
+                  className="seq-trace-wrong"
+                  x={baseX(m, i)}
+                  y={g.tracesTop + t * g.strandHeight}
+                  width={m.charWidth}
+                  height={g.strandHeight}
+                />
+              ))}
+          </g>
+        ))}
+
+        {caret != null && (
+          <line
+            className="seq-caret"
+            x1={boundaryX(m, caret)}
+            x2={boundaryX(m, caret)}
+            y1={ROW.padTop - 2}
+            y2={g.strandsBottom + 2}
+          />
+        )}
+
+        {row.pieces.map((piece, i) => {
+          const feature = p.features[piece.featureIndex];
+          const fill = featureColor(feature);
+          const x0 = baseX(m, piece.start - row.start);
+          const x1 = baseX(m, piece.end - 1 - row.start) + m.charWidth;
+          const y = g.lanesTop + row.lanesShift + row.laneTops[piece.lane];
+          const h = ROW.laneHeight - 3;
+          const tip = Math.min(7, (x1 - x0) / 2);
+          let points: string;
+          if (piece.head === "end") {
+            points = `${x0},${y} ${x1 - tip},${y} ${x1},${y + h / 2} ${x1 - tip},${y + h} ${x0},${y + h}`;
+          } else if (piece.head === "start") {
+            points = `${x0 + tip},${y} ${x1},${y} ${x1},${y + h} ${x0 + tip},${y + h} ${x0},${y + h / 2}`;
+          } else {
+            points = `${x0},${y} ${x1},${y} ${x1},${y + h} ${x0},${y + h}`;
+          }
+          const active = piece.featureIndex === p.selectedFeature || piece.featureIndex === p.hoveredFeature;
+          const labelFits = p.measureLabel(feature.label) + 14 < x1 - x0;
+          const codons = p.showAllTranslations || feature.showTranslation ? p.translations.get(piece.featureIndex) : undefined;
+          return (
+            <g
+              key={i}
+              data-feature={piece.featureIndex}
+              className="seq-feature"
+              onPointerEnter={() => p.onHover(piece.featureIndex)}
+              onPointerLeave={() => p.onHover(null)}
+            >
+              <polygon
+                points={points}
+                fill={fill}
+                stroke={active ? "var(--accent)" : "rgba(0,0,0,0.3)"}
+                strokeWidth={active ? 2 : 0.75}
+              />
+              {labelFits && (
+                <text
+                  className="seq-feature-label"
+                  x={(x0 + x1) / 2}
+                  y={y + h / 2}
+                  fill={textColorOn(fill)}
+                  textAnchor="middle"
+                  dy="0.35em"
+                >
+                  {feature.label}
+                </text>
+              )}
+              {codons && (
+                <AminoAcidStrip
+                  codons={codons}
+                  from={piece.start}
+                  to={piece.end}
+                  row={row}
+                  m={m}
+                  y={y + ROW.laneHeight}
+                  height={ROW.aminoAcidHeight - 3}
+                  color={PROTEIN_COLORS[feature.strand]}
+                  hoverCodon={p.hoverCodon}
+                  onCodonHover={p.onCodonHover}
+                  selectedCodons={p.selectedCodons}
+                  source={`f${piece.featureIndex}`}
+                />
+              )}
+            </g>
+          );
+        })}
+
+        {/* Reverse primers below everything, reading right to left. */}
+        {row.primerPieces.map((piece, i) => (
+          <PrimerMark
+            key={`rp${i}`}
+            piece={piece}
+            primer={p.primers[piece.index]}
+            row={row}
+            m={m}
+            seqLen={p.seqLen}
+            fontSize={p.fontSize}
+            y={row.primersTop + piece.lane * row.primerLaneHeight + p.fontSize}
+            active={p.selectedPrimer === piece.index || p.hoveredPrimer === piece.index}
+            onHover={p.onPrimerHover}
+          />
+        ))}
+
+        {row.strips.map((strip, i) => {
+          const orf = p.orfs[strip.index];
+          const end = orf.end > p.seqLen ? orf.end - p.seqLen : orf.end;
+          return (
+            <g key={`orf${i}`} data-orf={strip.index} className="seq-orf">
+              <title>
+                {`ORF, frame ${orf.frame > 0 ? "+" : ""}${orf.frame} · ${formatBp(orf.start + 1)}..${formatBp(end)} · ${orf.length} aa`}
+              </title>
+              <AminoAcidStrip
+                codons={orf.codons}
+                from={strip.start}
+                to={strip.end}
+                row={row}
+                m={m}
+                y={row.stripsTop + strip.lane * ROW.stripHeight}
+                height={ROW.stripHeight - 3}
+                color={orfColor(orf)}
+                hoverCodon={p.hoverCodon}
+                onCodonHover={p.onCodonHover}
+                selectedCodons={p.selectedCodons}
+                source={`o${strip.index}`}
+              />
+            </g>
+          );
+        })}
+      </g>
+    </svg>
+  );
+}
+
+/**
+ * A translation drawn as one solid strip with an amino-acid letter centred
+ * under the middle base of each codon. Stop codons get a red box.
+ * Only codons whose middle base lies in from…to (within this row) are drawn.
+ */
+function AminoAcidStrip(props: {
+  codons: Codon[];
+  from: number;
+  to: number;
+  row: Row;
+  m: Metrics;
+  y: number;
+  height: number;
+  color: string;
+  hoverCodon: HoveredCodon | null;
+  onCodonHover: (codon: HoveredCodon | null) => void;
+  selectedCodons: Codon[] | null;
+  /** Identifies the strip for selecting: "f<feature>" or "o<orf>". */
+  source: string;
+}) {
+  const { codons, from, to, row, m, y, height: h, color, hoverCodon, onCodonHover, source } = props;
+  const picked =
+    props.selectedCodons && props.selectedCodons[0] && codons.includes(props.selectedCodons[0])
+      ? new Set(props.selectedCodons)
+      : null;
+  const lo = Math.max(from, row.start);
+  const hi = Math.min(to, row.end);
+  const shown: { codon: Codon; number: number }[] = [];
+  // number - 1 is the codon's index in the strip.
+  codons.forEach((codon, k) => {
+    if (codon.positions[1] >= lo && codon.positions[1] < hi) shown.push({ codon, number: k + 1 });
+  });
+  if (shown.length === 0) return null;
+
+  // The strip runs from the first to the last base of the codons shown here.
+  let first = Infinity;
+  let last = -Infinity;
+  for (const { codon: c } of shown) {
+    for (const p of c.positions) {
+      if (p >= lo && p < hi) { first = Math.min(first, p); last = Math.max(last, p); }
+    }
+  }
+  const x0 = baseX(m, first - row.start);
+  const x1 = baseX(m, last - row.start) + m.charWidth;
+  const textColor = textColorOn(color);
+  // Letters and stop boxes shrink when a codon (three characters) gets narrow.
+  const aaFont = Math.min(11, Math.max(6, m.charWidth * 2));
+  const stopWidth = Math.min(12, 3 * m.charWidth - 1);
+
+  return (
+    <>
+      <rect x={x0} y={y} width={x1 - x0} height={h} rx={2} fill={color} />
+      {shown.map(({ codon: c, number }, k) => {
+        const cx = baseX(m, c.positions[1] - row.start) + m.charWidth / 2;
+        // Hover area: the codon's three bases (within this row), full strip height.
+        const inRow = c.positions.filter((p) => p >= row.start && p < row.end);
+        const hx0 = baseX(m, Math.min(...inRow) - row.start);
+        const hx1 = baseX(m, Math.max(...inRow) - row.start) + m.charWidth;
+        const isHovered = hoverCodon?.codon === c;
+        const isPicked = picked?.has(c);
+        return (
+          <g key={k}>
+            <rect
+              className={`seq-aa-hit${isHovered ? " hovered" : ""}${isPicked ? " picked" : ""}`}
+              data-aa-source={source}
+              data-aa-index={number - 1}
+              x={hx0 + 0.5}
+              y={y + 0.5}
+              width={hx1 - hx0 - 1}
+              height={h - 1}
+              rx={2}
+              onPointerEnter={() => onCodonHover({ codon: c, number })}
+              onPointerLeave={() => onCodonHover(null)}
+            />
+            {c.aa === "*" && (
+              <rect
+                x={cx - stopWidth / 2}
+                y={y + 1.5}
+                width={stopWidth}
+                height={h - 3}
+                rx={2}
+                fill="#e5383b"
+                pointerEvents="none"
+              />
+            )}
+            <text
+              className="seq-aa"
+              style={{ fontSize: aaFont }}
+              x={cx}
+              y={y + h / 2 + (c.aa === "*" ? 1 : 0)}
+              fill={c.aa === "*" ? "#fff" : textColor}
+              textAnchor="middle"
+              dy="0.35em"
+            >
+              {c.aa}
+            </text>
+          </g>
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * Highlights the bases of the hovered codon on the strand it is read from:
+ * the top strand for forward reading, the bottom strand for reverse (or the
+ * top strand when the bottom one is hidden).
+ */
+function CodonHighlight({
+  codon,
+  row,
+  m,
+  g,
+  showComplement,
+}: {
+  codon: Codon;
+  row: Row;
+  m: Metrics;
+  g: RowGeometry;
+  showComplement: boolean;
+}) {
+  const inRow = codon.positions.filter((p) => p >= row.start && p < row.end).sort((a, b) => a - b);
+  if (inRow.length === 0) return null;
+  const onBottom = codon.reverse && showComplement;
+  const y = onBottom ? g.bottomTop : ROW.padTop;
+  // Contiguous runs of bases (a codon split by an intron or the origin may have two).
+  const runs: [number, number][] = [];
+  for (const pos of inRow) {
+    const last = runs[runs.length - 1];
+    if (last && pos === last[1] + 1) last[1] = pos;
+    else runs.push([pos, pos]);
+  }
+  return (
+    <>
+      {runs.map(([a, b]) => (
+        <rect
+          key={a}
+          className="seq-codon-highlight"
+          x={baseX(m, a - row.start) - 1}
+          y={y + 1}
+          width={baseX(m, b - row.start) + m.charWidth - baseX(m, a - row.start) + 2}
+          height={g.strandHeight - 2}
+          rx={3}
+        />
+      ))}
+    </>
+  );
+}
+
+/**
+ * Restriction sites in a row: the enzyme's name above the strands, and a tick
+ * through the top strand where it cuts it. Only the top-strand cut is drawn —
+ * that is the position everyone counts from; the stagger of a sticky end is
+ * in the tooltip, not on the sequence.
+ */
+function SiteMarks(props: {
+  row: Row;
+  m: Metrics;
+  g: RowGeometry;
+  sites: CutSite[];
+  seqLen: number;
+  onHover: (index: number | null) => void;
+}) {
+  const { row, m, g, sites, seqLen, onHover } = props;
+  // Labels sit at the very top of the row; everything else is below whatever
+  // is drawn above the strands (the labels themselves, and forward primers).
+  const off = row.aboveHeight;
+  const inRow = (b: number) => b >= row.start && b <= row.end;
+  const x = (b: number) => boundaryX(m, b - row.start);
+  const cutLines: ReactElement[] = [];
+  // Every cut that falls in this row, labelled here or not.
+  sites.forEach((site, k) => {
+    site.cuts.forEach((cut, c) => {
+      // A cut after the last base of a circular sequence is drawn at the end of the last row.
+      const top = cut.top === 0 && row.end === seqLen && row.start > 0 ? seqLen : cut.top;
+      if (!inRow(top)) return;
+      cutLines.push(
+        <path key={`${k}-${c}`} className="seq-site-cut" d={`M ${x(top)} ${off + ROW.padTop} V ${off + g.rulerY}`} />,
+      );
+    });
+  });
+
+  return (
+    <>
+      {cutLines}
+      {row.siteMarks.map(({ index, lane }) => {
+        const site = sites[index];
+        const pos = cutPosition(site);
+        const lx = x(pos);
+        const y = (lane + 1) * SITE_LANE - 2;
+        const several = sites.filter((s) => s.group === site.group).length > 1;
+        return (
+          <g
+            key={index}
+            data-site={index}
+            className={`seq-site${several ? "" : " unique"}`}
+            onPointerEnter={() => onHover(index)}
+            onPointerLeave={() => onHover(null)}
+          >
+            <title>{siteDescription(site, seqLen)}</title>
+            <line x1={lx} x2={lx} y1={y + 2} y2={row.aboveHeight + ROW.padTop} />
+            <text x={lx + 2} y={y}>
+              {site.group.names[0]}
+            </text>
+          </g>
+        );
+      })}
+    </>
+  );
+}
+
+/** The recognition site of the hovered enzyme, shaded on both strands. */
+function SiteHighlight({ site, row, m, g, seqLen }: { site: CutSite; row: Row; m: Metrics; g: RowGeometry; seqLen: number }) {
+  const ranges =
+    site.end > seqLen
+      ? [
+          [site.start, seqLen],
+          [0, site.end - seqLen],
+        ]
+      : [[site.start, site.end]];
+  return (
+    <>
+      {ranges.map(([s, e]) => {
+        const a = Math.max(s, row.start);
+        const b = Math.min(e, row.end);
+        if (b <= a) return null;
+        return (
+          <rect
+            key={s}
+            className="seq-site-highlight"
+            x={baseX(m, a - row.start)}
+            y={ROW.padTop}
+            width={baseX(m, b - 1 - row.start) + m.charWidth - baseX(m, a - row.start)}
+            height={g.strandsBottom - ROW.padTop}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * A primer drawn over the bases it covers: a coloured strip, pointed at the
+ * 3′ end, carrying its own sequence letter by letter. The 5′ tail does not
+ * anneal, so it steps away from the DNA and is drawn in grey, joined to the
+ * rest by a slanted band. `y` is the baseline of the annealing letters.
+ */
+function PrimerMark(props: {
+  piece: { index: number; start: number; end: number; lane: number };
+  primer: Primer;
+  row: Row;
+  m: Metrics;
+  seqLen: number;
+  fontSize: number;
+  y: number;
+  active: boolean;
+  onHover: (index: number | null) => void;
+}) {
+  const { piece, primer, row, m, seqLen, fontSize, y, active, onHover } = props;
+  const forward = primer.strand === "forward";
+  const tail = primerTail(primer);
+  const stats = primerStats(primer.sequence, primer.end - primer.start);
+
+  // The letters this row shows, in runs of annealing or tail bases.
+  const runs: { x: number; text: string; tail: boolean; next: number }[] = [];
+  for (let pos = piece.start; pos < piece.end; pos++) {
+    const here = primerBaseAt(primer, pos, seqLen);
+    if (!here) continue;
+    const last = runs[runs.length - 1];
+    if (last && last.tail === here.tail && last.next === pos) { last.text += here.base; last.next = pos + 1; } else {
+      runs.push({ x: baseX(m, pos - row.start), text: here.base, tail: here.tail, next: pos + 1 });
+    }
+  }
+  if (!runs.length) return null;
+
+  // The tail sits one step further from the DNA than the rest.
+  const step = forward ? -row.primerTailOffset : row.primerTailOffset;
+  const levelOf = (isTail: boolean) => (isTail ? y + step : y);
+  const top = (baseline: number) => baseline - fontSize * 0.92;
+  const bottom = (baseline: number) => baseline + fontSize * 0.26;
+  const boxes = runs.map((run) => ({ ...run, x1: run.x + run.text.length * m.charWidth, baseline: levelOf(run.tail) }));
+
+  // The 3′ end gets the point, in the row that holds it.
+  const threePrime = forward ? primer.end : primer.start;
+  const pointHere = forward ? piece.end === threePrime || piece.end === threePrime - seqLen : piece.start === threePrime;
+  const point = Math.min(m.charWidth * 0.9, fontSize * 0.55);
+
+  const strip = (box: (typeof boxes)[number], last: boolean) => {
+    const t = top(box.baseline);
+    const b = bottom(box.baseline);
+    const mid = (t + b) / 2;
+    if (!last || !pointHere) return `M ${box.x} ${t} H ${box.x1} V ${b} H ${box.x} Z`;
+    return forward
+      ? `M ${box.x} ${t} H ${box.x1} L ${box.x1 + point} ${mid} L ${box.x1} ${b} H ${box.x} Z`
+      : `M ${box.x1} ${t} H ${box.x} L ${box.x - point} ${mid} L ${box.x} ${b} H ${box.x1} Z`;
+  };
+  // The run that carries the point: the last one for a forward primer, the first for a reverse one.
+  const pointedIndex = forward ? boxes.length - 1 : 0;
+
+  const left = boxes[0].x;
+  const right = boxes[boxes.length - 1].x1;
+  const nameBaseline = forward ? top(y + step) - 4 : bottom(y + step) + 11;
+  const label = `${primer.name}${tail ? ` (+${tail.length} nt 5′)` : ""}`;
+
+  return (
+    <g
+      data-primer={piece.index}
+      className={`seq-primer${active ? " active" : ""}`}
+      onPointerEnter={() => onHover(piece.index)}
+      onPointerLeave={() => onHover(null)}
+    >
+      <title>
+        {`${primer.name} · ${primer.sequence.length} nt${tail ? `, ${tail.length} nt 5′ tail` : ""} · ${forward ? "forward" : "reverse"}` +
+          `${stats.tm != null ? ` · Tm ${stats.tm} °C` : ""} · ${formatBp(primer.start + 1)}..${formatBp(primer.end > seqLen ? primer.end - seqLen : primer.end)}`}
+      </title>
+      <rect
+        className="seq-primer-hit"
+        x={left - point - 2}
+        y={Math.min(top(y), top(y + step)) - 12}
+        width={right - left + 2 * point + 4}
+        height={Math.abs(step) + fontSize + 24}
+      />
+      {/* The bend where the tail steps away from the DNA, drawn under the strips. */}
+      {boxes.map((box, i) => {
+        const next = boxes[i + 1];
+        if (!next || next.tail === box.tail) return null;
+        const a = box.tail ? box : next;
+        const t0 = top(box.baseline);
+        const b0 = bottom(box.baseline);
+        const t1 = top(next.baseline);
+        const b1 = bottom(next.baseline);
+        const x = box.x1;
+        return (
+          <path
+            key={`bend${i}`}
+            className="seq-primer-bend"
+            d={`M ${x - m.charWidth * 0.6} ${t0} L ${x + m.charWidth * 0.6} ${t1} L ${x + m.charWidth * 0.6} ${b1} L ${x - m.charWidth * 0.6} ${b0} Z`}
+            data-tail={a.tail}
+          />
+        );
+      })}
+      {boxes.map((box, i) => (
+        <path key={`strip${i}`} className={`seq-primer-strip${box.tail ? " tail" : ""}`} d={strip(box, i === pointedIndex)} />
+      ))}
+      {boxes.map((box, i) => (
+        <text
+          key={`text${i}`}
+          className={`seq-primer-bases${box.tail ? " tail" : ""}`}
+          style={{ fontSize }}
+          x={box.x}
+          y={box.baseline}
+          textLength={box.text.length * m.charWidth}
+          lengthAdjust="spacing"
+        >
+          {box.text}
+        </text>
+      ))}
+      <text className="seq-primer-label" x={forward ? left : right} y={nameBaseline} textAnchor={forward ? "start" : "end"}>
+        {label}
+      </text>
+    </g>
+  );
+}

@@ -1,0 +1,947 @@
+{
+  "name": "sample_1",
+  "definition": "sample_1.",
+  "accession": "sample_1",
+  "molecule": "DNA",
+  "topology": "circular",
+  "sequence": "TTGAGATCCTTTTTTTCTGCGCGTAATCTGCTGCTTGCAAACAAAAAAACCACCGCTACCAGCGGTGGTTTGTTTGCCGGATCAAGAGCTACCAACTCTTTTTCCGAAGGTAACTGGCTTCAGCAGAGCGCAGATACCAAATACTGTTCTTCTAGTGTAGCCGTAGTTAGGCCACCACTTCAAGAACTCTGTAGCACCGCCTACATACCTCGCTCTGCTAATCCTGTTACCAGTGGCTGCTGCCAGTGGCGATAAGTCGTGTCTTACCGGGTTGGACTCAAGACGATAGTTACCGGATAAGGCGCAGCGGTCGGGCTGAACGGGGGGTTCGTGCACACAGCCCAGCTTGGAGCGAACGACCTACACCGAACTGAGATACCTACAGCGTGAGCTATGAGAAAGCGCCACGCTTCCCGAAGGGAGAAAGGCGGACAGGTATCCGGTAAGCGGCAGGGTCGGAACAGGAGAGCGCACGAGGGAGCTTCCAGGGGGAAACGCCTGGTATCTTTATAGTCCTGTCGGGTTTCGCCACCTCTGACTTGAGCGTCGATTTTTGTGATGCTCGTCAGGGGGGCGGAGCCTATGGAAAAACGCCAGCAACGCGGCCTTTTTACGGTTCCTGGCCTTTTGCTGGCCTTTTGCTCACATGTTCTTTCCTGCGTTATCCCCTGATTCTGTGGATAACCGTATTACCGCCTTTGAGTGAGCTGATACCGCTCGCCGCAGCCGAACGACCGAGCGCAGCGAGTCAGTGAGCGAGGAAGCGGAAGAGCGCCCAATACGCAAACCGCCTCTCCCCGCGCGTTGGCCGATTCATTAATGCAGCTGGCACGACAGGTTTCCCGACTGGAAAGCGGGCAGTGAGCGCAACGCAATTAATGTGAGTTAGCTCACTCATTAGGCACCCCAGGCTTTACACTTTATGCTTCCGGCTCGTATGTTGTGTGGAATTGTGAGCGGATAACAATTTCACACAGGAAACAGCTATGACCATGATTACGCCAAGCGCGCAATTAACCCTCACTAAAGGGAACAAAAGCTGGAGCTCCTCCCATTAGTAGTATAACCGGGCGGGTGTAAATGGTACTCTCCGCTCCTTTGCGACCTCAACGAGTAAGTCTTCTGTGAATACTGCTTAGCTGCTGCCCTGGACGTTGGCGGAGCGGCAGAGGATGTGGAAAGCCTTCTTCCTGGGCTCTTTACCGAACTTCTTTGTCTCGGTATTGAAGGTGCATGACTAACCAGCGAGTGCGACCTTGAGTAATTGGTTCGATCCGGTGATGCGGCAGAAGCAGCAGAGGCAGCAGCAGCAGAGAGCTGAGGACTTTTGTTATAATCTTCATGGTTCTGATAGTAGTAATCATACCTAGATAAATCAGGTACCCTCCTGTCCCTCTTTGTAAAACCAAATACCATTTTCAACTTTCTTGATCAACAGAATGTCTTTGTTTGTTTATTCTAGTGAAAAAATAGAAGTAAAAAGCAATCAATATAAGCAACGTGAAACGATCGAAGGAAACTAAAAGAGGTTTGATGTTAGAAGAATTGATTAACACCAAATCAAGCAATTTATTGAAGTATGGGTCCCTGATGTTTGTCCTTCTCGTTCTTGCTTTCCCTCCCCTCTTCTCATCCATTCGCTTCATTTATGCTTTTATTTTCTTCTTTTTTTTCTCACAACAAATGTCCGAAACAAAAAAAGGGGCCTCAGCCATTAAAGGTAGTGAAAGGCACTTCTAAGAGTTGCGCCAAACAAGGGAAGATTAAAGGGAAAGAAAAGCTCTGGCAGGCTAAAACTGGCAGACTGGTCACTAGTATGTCTACCTCTGTTCCACAAGGTCATACTTGGACTCAAAGGGTTAAGAAAGATGATGAAGAGGAAGATCCATTGGACCAGTTGATTTCTAGATCTGGTTGTGCTGCTTCTCATTTCGCTGTTCAAGAATGTATGGCTCAACATCAAGATTGGAGACAATGTCAACCACAAGTTCAAGCTTTTAAGGACTGCATGTCTGAACAACAAGCTAGAAGGCAAGAAGAATTGCAAAGACGTCAAGAACAAGCTGGTGCTCATCATTTGGAAGGTAAACCTATTCCAAATCCATTGCTAGGTTTGGACTCTACCTAAGGATCCCACCACCATCATCATCACGGATACCCGTATGATGTTCCGGATTACGCTGGCTACCCATACGACGTCCCAGACTACGCTGGCTACCCATACGACGTCTCAGACTACGCTTAAGCATGCAGGTGCGGCTTGCAATCCCTTTTTTACTTTCAATTCTCCGTTAGGTTATTTATTCTACTACACGCAGTTTTTTTTTTTCAATGGGTTATATATCTCTAATATATACACATTTATATGTTTAGACTTATACAGAAGCAAAAAAAAATGCAAAAGAAGCTTAGTGTTCATAATTCTTCACTCACGTCATGTTATATATTTGTTAAGCGTAGCTTCAGTATATATAGAGATTTTCCTTTGGCGGGGTAAGGGTCTGTGAACTTTAGGGAAATAGAATAAACGTAAGTTAAAGGTGACAAGCTCGGATCGTCATCTTTCAATTATCACCCCAAAAGATATTGTAAAAAAGCAAGTTCAATCTCGTTTGTTACATTTGTCCCGTATTTCTACTAATTCAGGCAAAAAAGGAAAGTCCTACAGCAAAAGAGGCAAAAGTACAGTATGGAAATCGATGGCAACACTCTGGTGCTAGCGGTACCCAATTCGCCCTATAGTGAGTCGTATTACGCGCGCTCACTGGCCGTCGTTTTACAACGTCGTGACTGGGAAAACCCTGGCGTTACCCAACTTAATCGCCTTGCAGCACATCCCCCTTTCGCCAGCTGGCGTAATAGCGAAGAGGCCCGCACCGATCGCCCTTCCCAACAGTTGCGCAGCCTGAATGGCGAATGGACGCGCCCTGTAGCGGCGCATTAAGCGCGGCGGGTGTGGTGGTTACGCGCAGCGTGACCGCTACACTTGCCAGCGCCCTAGCGCCCGCTCCTTTCGCTTTCTTCCCTTCCTTTCTCGCCACGTTCGCCGGCTTTCCCCGTCAAGCTCTAAATCGGGGGCTCCCTTTAGGGTTCCGATTTAGTGCTTTACGGCACCTCGACCCCAAAAAACTTGATTAGGGTGATGGTTCACGTAGTGGGCCATCGCCCTGATAGACGGTTTTTCGCCCTTTGACGTTGGAGTCCACGTTCTTTAATAGTGGACTCTTGTTCCAAACTGGAACAACACTCAACCCTATCTCGGTCTATTCTTTTGATTTATAAGGGATTTTGCCGATTTCGGCCTATTGGTTAAAAAATGAGCTGATTTAACAAAAATTTAACGCGAATTTTAACAAAATATTAACGCTTACAATTTCCTGATGCGGTATTTTCTCCTTACGCATCTGTGCGGTATTTCACACCGCATAGGGTAATAACTGATATAATTAAATTGAAGCTCTAATTTGTGAGTTTAGTATACATGCATTTACTTATAATACAGTTTTTTAGTTTTGCTGGCCGCATCTTCTCAAATATGCTTCCCAGCCTGCTTTTCTGTAACGTTCACCCTCTACCTTAGCATCCCTTCCCTTTGCAAATAGTCCTCTTCCAACAATAATAATGTCAGATCCTGTAGAGACCACATCATCCACGGTTCTATACTGTTGACCCAATGCGTCTCCCTTGTCATCTAAACCCACACCGGGTGTCATAATCAACCAATCGTAACCTTCATCTCTTCCACCCATGTCTCTTTGAGCAATAAAGCCGATAACAAAATCTTTGTCGCTCTTCGCAATGTCAACAGTACCCTTAGTATATTCTCCAGTAGATAGGGAGCCCTTGCATGACAATTCTGCTAACATCAAAAGGCCTCTAGGTTCCTTTGTTACTTCTTCTGCCGCCTGCTTCAAACCGCTAACAATACCTGGGCCCACCACACCGTGTGCATTCGTAATGTCTGCCCATTCTGCTATTCTGTATACACCCGCAGAGTACTGCAATTTGACTGTATTACCAATGTCAGCAAATTTTCTGTCTTCGAAGAGTAAAAAATTGTACTTGGCGGATAATGCCTTTAGCGGCTTAACTGTGCCCTCCATGGAAAAATCAGTCAAGATATCCACATGTGTTTTTAGTAAACAAATTTTGGGACCTAATGCTTCAACTAACTCCAGTAATTCCTTGGTGGTACGAACATCCAATGAAGCACACAAGTTTGTTTGCTTTTCGTGCATGATATTAAATAGCTTGGCAGCAACAGGACTAGGATGAGTAGCAGCACGTTCCTTATATGTAGCTTTCGACATGATTTATCTTCGTTTCCTGCAGGTTTTTGTTCTGTGCAGTTGGGTTAAGAATACTGGGCAATTTCATGTTTCTTCAACACTACATATGCGTATATATACCAATCTAAGTCTGTGCTCCTTCCTTCGTTCTTCCTTCTGTTCGGAGATTACCGAATCAAAAAAATTTCAAGGAAACCGAAATCAAAAAAAAGAATAAAAAAAAAATGATGAATTGAAAAGGTGGTATGGTGCACTCTCAGTACAATCTGCTCTGATGCCGCATAGTTAAGCCAGCCCCGACACCCGCCAACACCCGCTGACGCGCCCTGACGGGCTTGTCTGCTCCCGGCATCCGCTTACAGACAAGCTGTGACCGTCTCCGGGAGCTGCATGTGTCAGAGGTTTTCACCGTCATCACCGAAACGCGCGAGACGAAAGGGCCTCGTGATACGCCTATTTTTATAGGTTAATGTCATGATAATAATGGTTTCTTAGACGGATCGCTTGCCTGTAACTTACACGCGCCTCGTATCTTTTAATGATGGAATAATTTGGGAATTTACTCTGTGTTTATTTATTTTTATGTTTTGTATTTGGATTTTAGAAAGTAAATAAAGAAGGTAGAAGAGTTACGGAATGAAGAAAAAAAAATAAACAAAGGTTTAAAAAATTTCAACAAAAAGCGTACTTTACATATATATTTATTAGACAAGAAAAGCAGATTAAATAGATATACATTCGATTAACGATAAGTAAAATGTAAAATCACAGGATTTTCGTGTGTGGTCTTCTACACAGACAAGATGAAACAATTCGGCATTAATACCTGAGAGCAGGAAGAGCAAGATAAAAGGTAGTATTTGTTGGCGATCCCCCTAGAGTCTTTTACATCTTCGGAAAACAAAAACTATTTTTTCTTTAATTTCTTTTTTTACTTTCTATTTTTAATTTATATATTTATATTAAAAAATTTAAATTATAATTATTTTTATAGCACGTGATGAAAAGGACCCAGGTGGCACTTTTCGGGGAAATGTGCGCGGAACCCCTATTTGTTTATTTTTCTAAATACATTCAAATATGTATCCGCTCATGAGACAATAACCCTGATAAATGCTTCAATAATATTGAAAAAGGAAGAGTATGAGTATTCAACATTTCCGTGTCGCCCTTATTCCCTTTTTTGCGGCATTTTGCCTTCCTGTTTTTGCTCACCCAGAAACGCTGGTGAAAGTAAAAGATGCTGAAGATCAGTTGGGTGCACGAGTGGGTTACATCGAACTGGATCTCAACAGCGGTAAGATCCTTGAGAGTTTTCGCCCCGAAGAACGTTTTCCAATGATGAGCACTTTTAAAGTTCTGCTATGTGGCGCGGTATTATCCCGTATTGACGCCGGGCAAGAGCAACTCGGTCGCCGCATACACTATTCTCAGAATGACTTGGTTGAGTACTCACCAGTCACAGAAAAGCATCTTACGGATGGCATGACAGTAAGAGAATTATGCAGTGCTGCCATAACCATGAGTGATAACACTGCGGCCAACTTACTTCTGACAACGATCGGAGGACCGAAGGAGCTAACCGCTTTTTTGCACAACATGGGGGATCATGTAACTCGCCTTGATCGTTGGGAACCGGAGCTGAATGAAGCCATACCAAACGACGAGCGTGACACCACGATGCCTGTAGCAATGGCAACAACGTTGCGCAAACTATTAACTGGCGAACTACTTACTCTAGCTTCCCGGCAACAATTAATAGACTGGATGGAGGCGGATAAAGTTGCAGGACCACTTCTGCGCTCGGCCCTTCCGGCTGGCTGGTTTATTGCTGATAAATCTGGAGCCGGTGAGCGTGGGTCTCGCGGTATCATTGCAGCACTGGGGCCAGATGGTAAGCCCTCCCGTATCGTAGTTATCTACACGACGGGGAGTCAGGCAACTATGGATGAACGAAATAGACAGATCGCTGAGATAGGTGCCTCACTGATTAAGCATTGGTAACTGTCAGACCAAGTTTACTCATATATACTTTAGATTGATTTAAAACTTCATTTTTAATTTAAAAGGATCTAGGTGAAGATCCTTTTTGATAATCTCATGACCAAAATCCCTTAACGTGAGTTTTCGTTCCACTGAGCGTCAGACCCCGTAGAAAAGATCAAAGGATCTTC",
+  "features": [
+    {
+      "kind": "misc_feature",
+      "location": {
+        "spans": [
+          {
+            "start": 4787,
+            "end": 5291,
+            "strand": "reverse",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "complement(4788..5291)"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "CEN/ARS"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "100.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "misc_feature"
+        },
+        {
+          "key": "description",
+          "value": "S. cerevisiae CEN6 centromere fused to an autonomously replicating sequence"
+        }
+      ],
+      "label": "CEN/ARS",
+      "strand": "reverse"
+    },
+    {
+      "kind": "rep_origin",
+      "location": {
+        "spans": [
+          {
+            "start": 2920,
+            "end": 3349,
+            "strand": "forward",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "2921..3349"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "f1 ori"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "100.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "rep_origin"
+        },
+        {
+          "key": "description",
+          "value": "f1 bacteriophage origin of replication; arrow indicates direction of (+) strand synthesis "
+        }
+      ],
+      "label": "f1 ori",
+      "strand": "forward"
+    },
+    {
+      "kind": "CDS",
+      "location": {
+        "spans": [
+          {
+            "start": 5432,
+            "end": 6293,
+            "strand": "forward",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "5433..6293"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "AmpR"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "99.8"
+        },
+        {
+          "key": "match_length",
+          "value": "99.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "CDS"
+        },
+        {
+          "key": "description",
+          "value": "β-lactamase; bla; confers resistance to ampicillin, carbenicillin, and related antibiotics"
+        }
+      ],
+      "label": "AmpR",
+      "strand": "forward"
+    },
+    {
+      "kind": "CDS",
+      "location": {
+        "spans": [
+          {
+            "start": 3506,
+            "end": 4310,
+            "strand": "reverse",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "complement(3507..4310)"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "URA3"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "99.8"
+        },
+        {
+          "key": "match_length",
+          "value": "99.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "CDS"
+        },
+        {
+          "key": "description",
+          "value": "orotidine-5'-phosphate decarboxylase, required for uracil biosynthesis; S. cerevisiae URA3; yeast auxotrophic marker, counterselectable with 5-fluoroorotic acid (5-FOA)"
+        }
+      ],
+      "label": "URA3",
+      "strand": "reverse"
+    },
+    {
+      "kind": "promoter",
+      "location": {
+        "spans": [
+          {
+            "start": 4310,
+            "end": 4526,
+            "strand": "reverse",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "complement(4311..4526)"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "URA3 promoter"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "100.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "promoter"
+        },
+        {
+          "key": "description",
+          "value": "S. cerevisiae URA3"
+        }
+      ],
+      "label": "URA3 promoter",
+      "strand": "reverse"
+    },
+    {
+      "kind": "rep_origin",
+      "location": {
+        "spans": [
+          {
+            "start": 0,
+            "end": 589,
+            "strand": "forward",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "1..589"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "ori"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "99.8"
+        },
+        {
+          "key": "match_length",
+          "value": "99.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "rep_origin"
+        },
+        {
+          "key": "description",
+          "value": "high-copy-number ColE1/pMB1/pBR322/pUC origin of replication "
+        }
+      ],
+      "label": "ori",
+      "strand": "forward"
+    },
+    {
+      "kind": "promoter",
+      "location": {
+        "spans": [
+          {
+            "start": 5327,
+            "end": 5432,
+            "strand": "forward",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "5328..5432"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "AmpR promoter"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "100.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "promoter"
+        },
+        {
+          "key": "description",
+          "value": "bla"
+        }
+      ],
+      "label": "AmpR promoter",
+      "strand": "forward"
+    },
+    {
+      "kind": "CDS",
+      "location": {
+        "spans": [
+          {
+            "start": 1816,
+            "end": 2077,
+            "strand": "forward",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "1817..2077"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "COA4_HUMAN"
+        },
+        {
+          "key": "database",
+          "value": "swissprot"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "100.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "CDS"
+        },
+        {
+          "key": "description",
+          "value": "Protein evidence at protein level: Swiss-Prot protein existence level 1. Putative COX assembly factor. From Homo sapiens (Human)."
+        }
+      ],
+      "label": "COA4_HUMAN",
+      "strand": "forward"
+    },
+    {
+      "kind": "CDS",
+      "location": {
+        "spans": [
+          {
+            "start": 2761,
+            "end": 2917,
+            "strand": "forward",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "2762..2917"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "lacZα (fragment)"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "89.7"
+        },
+        {
+          "key": "fragment",
+          "value": "True"
+        },
+        {
+          "key": "other",
+          "value": "CDS"
+        },
+        {
+          "key": "description",
+          "value": "LacZα fragment of β-galactosidase; lacZ fragment"
+        }
+      ],
+      "label": "lacZα (fragment)",
+      "strand": "forward"
+    },
+    {
+      "kind": "promoter",
+      "location": {
+        "spans": [
+          {
+            "start": 912,
+            "end": 943,
+            "strand": "forward",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "913..943"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "lac promoter"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "100.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "promoter"
+        },
+        {
+          "key": "description",
+          "value": "promoter for the E. coli lac operon"
+        }
+      ],
+      "label": "lac promoter",
+      "strand": "forward"
+    },
+    {
+      "kind": "protein_bind",
+      "location": {
+        "spans": [
+          {
+            "start": 876,
+            "end": 898,
+            "strand": "forward",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "877..898"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "CAP binding site"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "100.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "protein_bind"
+        },
+        {
+          "key": "description",
+          "value": "CAP binding activates transcription in the presence of cAMP. E. coli catabolite activator protein"
+        }
+      ],
+      "label": "CAP binding site",
+      "strand": "forward"
+    },
+    {
+      "kind": "promoter",
+      "location": {
+        "spans": [
+          {
+            "start": 2735,
+            "end": 2754,
+            "strand": "reverse",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "complement(2736..2754)"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "T7 promoter"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "100.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "promoter"
+        },
+        {
+          "key": "description",
+          "value": "promoter for bacteriophage T7 RNA polymerase"
+        }
+      ],
+      "label": "T7 promoter",
+      "strand": "reverse"
+    },
+    {
+      "kind": "promoter",
+      "location": {
+        "spans": [
+          {
+            "start": 1011,
+            "end": 1030,
+            "strand": "forward",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "1012..1030"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "T3 promoter"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "100.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "promoter"
+        },
+        {
+          "key": "description",
+          "value": "promoter for bacteriophage T3 RNA polymerase"
+        }
+      ],
+      "label": "T3 promoter",
+      "strand": "forward"
+    },
+    {
+      "kind": "protein_bind",
+      "location": {
+        "spans": [
+          {
+            "start": 950,
+            "end": 967,
+            "strand": "forward",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "951..967"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "lac operator"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "100.0"
+        },
+        {
+          "key": "fragment",
+          "value": "False"
+        },
+        {
+          "key": "other",
+          "value": "protein_bind"
+        },
+        {
+          "key": "description",
+          "value": "The lac repressor binds to the lac operator to inhibit transcription in E. coli. This inhibition can be relieved by adding lactose or isopropyl-β-D-thiogalactopyranoside (IPTG). lac repressor encoded by lacI"
+        }
+      ],
+      "label": "lac operator",
+      "strand": "forward"
+    },
+    {
+      "kind": "CDS",
+      "location": {
+        "spans": [
+          {
+            "start": 1050,
+            "end": 1416,
+            "strand": "reverse",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "complement(1051..1416)"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "MSC3_YEAST (fragment)"
+        },
+        {
+          "key": "database",
+          "value": "swissprot"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "16.0"
+        },
+        {
+          "key": "fragment",
+          "value": "True"
+        },
+        {
+          "key": "other",
+          "value": "CDS"
+        },
+        {
+          "key": "description",
+          "value": "Protein evidence at protein level: Swiss-Prot protein existence level 1. May be involved in the control of meiotic sister-chromatid recombination. From Saccharomyces cerevisiae (strain ATCC 204508 / S288c) (Baker's yeast)."
+        }
+      ],
+      "label": "MSC3_YEAST (fragment)",
+      "strand": "reverse"
+    },
+    {
+      "kind": "CDS",
+      "location": {
+        "spans": [
+          {
+            "start": 771,
+            "end": 864,
+            "strand": "forward",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "772..864"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "lacI (fragment)"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "8.0"
+        },
+        {
+          "key": "fragment",
+          "value": "True"
+        },
+        {
+          "key": "other",
+          "value": "CDS"
+        },
+        {
+          "key": "description",
+          "value": "lac repressor; lacI; The lac repressor binds to the lac operator to inhibit transcription in E. coli. This inhibition can be relieved by adding lactose or isopropyl-β-D-thiogalactopyranoside (IPTG)."
+        }
+      ],
+      "label": "lacI (fragment)",
+      "strand": "forward"
+    },
+    {
+      "kind": "CDS",
+      "location": {
+        "spans": [
+          {
+            "start": 4684,
+            "end": 4720,
+            "strand": "reverse",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "complement(4685..4720)"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "rop (fragment)"
+        },
+        {
+          "key": "database",
+          "value": "snapgene"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "18.8"
+        },
+        {
+          "key": "fragment",
+          "value": "True"
+        },
+        {
+          "key": "other",
+          "value": "CDS"
+        },
+        {
+          "key": "description",
+          "value": "Rop protein, which maintains plasmids at low copy number; rop"
+        }
+      ],
+      "label": "rop (fragment)",
+      "strand": "reverse"
+    },
+    {
+      "kind": "repeat_region",
+      "location": {
+        "spans": [
+          {
+            "start": 748,
+            "end": 760,
+            "strand": "reverse",
+            "partialStart": false,
+            "partialEnd": false
+          }
+        ],
+        "raw": "complement(749..760)"
+      },
+      "qualifiers": [
+        {
+          "key": "note",
+          "value": "pLannotate"
+        },
+        {
+          "key": "label",
+          "value": "AAV2 ITR (fragment)"
+        },
+        {
+          "key": "database",
+          "value": "itrs"
+        },
+        {
+          "key": "identity",
+          "value": "100.0"
+        },
+        {
+          "key": "match_length",
+          "value": "8.0"
+        },
+        {
+          "key": "fragment",
+          "value": "True"
+        },
+        {
+          "key": "other",
+          "value": "repeat_region"
+        },
+        {
+          "key": "description",
+          "value": "AAV2 ITR Flip"
+        }
+      ],
+      "label": "AAV2 ITR (fragment)",
+      "strand": "reverse"
+    }
+  ],
+  "primers": [
+    {
+      "name": "Coa4-fwd",
+      "sequence": "GGGTTTCTCGAGATGTCTACCTCTGTTCCACAAGGTC",
+      "start": 1816,
+      "end": 1841,
+      "strand": "forward",
+      "qualifiers": []
+    },
+    {
+      "name": "Coa4-rev",
+      "sequence": "GGGTTTGAGCTCTGATGAGCACCAGCTTGTTCTTGAC",
+      "start": 2051,
+      "end": 2076,
+      "strand": "reverse",
+      "qualifiers": []
+    }
+  ],
+  "header": "DEFINITION  sample_1.\nACCESSION   sample_1\nVERSION     sample_1\nKEYWORDS    .\nSOURCE\n  ORGANISM  .\n            .\nCOMMENT     Annotated with pLannotate v2.0.0"
+}
