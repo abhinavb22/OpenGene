@@ -149,8 +149,7 @@ export function traceFeature(aligned: AlignedTrace, seqLen: number): Feature {
     {
       name: tidyName(trace.name) || "trace",
       kind: "misc_feature",
-      start: alignment.start + 1,
-      end,
+      segments: [{ start: alignment.start + 1, end }],
       strand: alignment.strand,
       color: TRACE_FEATURE_COLOUR,
       showTranslation: false,

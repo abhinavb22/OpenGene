@@ -33,21 +33,18 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("opening files directly", () => {
-  it("an empty sequence window takes the first file; the rest get windows of their own", async () => {
+  it("every file opens as a tab of this window", async () => {
     expect(api.windowKind).toBe("sequence");
     await api.openFiles(["/d/a.gbk", "/d/b.gbk", "/d/c.gbk"]);
-    expect(useWorkspace.getState().docs.map((d) => d.store.getState().doc.path)).toEqual(["/d/a.gbk"]);
-    expect(calls.filter((c) => c.cmd === "new_window").map((c) => c.args)).toEqual([
-      { kind: "sequence", paths: ["/d/b.gbk"], docs: [] },
-      { kind: "sequence", paths: ["/d/c.gbk"], docs: [] },
-    ]);
+    expect(useWorkspace.getState().docs.map((d) => d.store.getState().doc.path)).toEqual(["/d/a.gbk", "/d/b.gbk", "/d/c.gbk"]);
+    expect(calls.filter((c) => c.cmd === "new_window")).toHaveLength(0);
   });
 
-  it("a sequence window that already shows a sequence opens every file in new windows", async () => {
+  it("a window that already shows a sequence adds the next as a tab", async () => {
     useWorkspace.getState().addDocument(fileFor("/d/a.gbk"));
     await api.openFiles(["/d/b.gbk"]);
-    expect(useWorkspace.getState().docs).toHaveLength(1);
-    expect(calls.filter((c) => c.cmd === "new_window")).toHaveLength(1);
+    expect(useWorkspace.getState().docs).toHaveLength(2);
+    expect(calls.filter((c) => c.cmd === "new_window")).toHaveLength(0);
   });
 });
 

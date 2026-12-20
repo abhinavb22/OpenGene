@@ -4,7 +4,7 @@
 
 import type { Feature } from "../types";
 import { assignLanes, niceTickStep } from "./circularLayout";
-import { featureArcs, featureColor, formatBp, isDirectional } from "./seq";
+import { featureArcs, featureColor, featureGaps, formatBp, isDirectional } from "./seq";
 
 export const OVERVIEW = {
   /** Space either side of the line, so the ends are not against the frame. */
@@ -38,6 +38,8 @@ export interface OverviewFeature {
   color: string;
   lane: number;
   blocks: Block[];
+  /** Gaps between the blocks (introns), as x ranges for a thin joining line. */
+  gaps: { x0: number; x1: number }[];
 }
 
 export interface Tick {
@@ -134,6 +136,15 @@ export function overviewLayout(width: number, seqLen: number, features: Feature[
       label: f.feature.label,
       color: featureColor(f.feature),
       lane: Math.min(lanes[k], OVERVIEW.maxLanes - 1),
+      gaps: featureGaps(f.feature, seqLen).flatMap((g) =>
+        // A gap across the origin is drawn at both ends of the strip.
+        g.end <= seqLen
+          ? [{ x0: xOfBase(width, seqLen, g.start), x1: xOfBase(width, seqLen, g.end) }]
+          : [
+              { x0: xOfBase(width, seqLen, g.start), x1: xOfBase(width, seqLen, seqLen) },
+              { x0: xOfBase(width, seqLen, 0), x1: xOfBase(width, seqLen, g.end - seqLen) },
+            ],
+      ),
       blocks: f.arcs.flatMap((arc) => {
         const head = directional && arc.head ? (pointed as "start" | "end") : "none";
         // A feature across the origin is drawn as two pieces, one at each end.

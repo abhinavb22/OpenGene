@@ -26,8 +26,8 @@ describe("Add Feature dialog", () => {
     useApp.getState().openFeatureDialog({ mode: "add" });
     render(<FeatureDialog />);
 
-    expect(field("Start").value).toBe("1817");
-    expect(field("End").value).toBe("2077");
+    expect(field("Segment 1 start").value).toBe("1817");
+    expect(field("Segment 1 end").value).toBe("2077");
     expect(screen.getByText("261 bp")).toBeTruthy();
     expect(screen.queryByLabelText("Show translation")).toBeNull(); // not a CDS yet
 
@@ -50,12 +50,12 @@ describe("Add Feature dialog", () => {
     render(<FeatureDialog />);
 
     const add = screen.getByRole("button", { name: "Add Feature" }) as HTMLButtonElement;
-    expect(field("Start").value).toBe("");
+    expect(field("Segment 1 start").value).toBe("");
     expect(add.disabled).toBe(true);
 
     await user.type(field("Name"), "Across origin");
-    await user.type(field("Start"), "6400");
-    await user.type(field("End"), "50");
+    await user.type(field("Segment 1 start"), "6400");
+    await user.type(field("Segment 1 end"), "50");
     await user.click(screen.getByRole("radio", { name: "← Reverse" }));
     expect(screen.getByText("114 bp")).toBeTruthy();
     await user.click(add);
@@ -69,8 +69,8 @@ describe("Add Feature dialog", () => {
     useApp.getState().openFeatureDialog({ mode: "add" });
     render(<FeatureDialog />);
     await user.type(field("Name"), "x");
-    await user.type(field("Start"), "10");
-    await user.type(field("End"), "9999");
+    await user.type(field("Segment 1 start"), "10");
+    await user.type(field("Segment 1 end"), "9999");
     expect(screen.getByText(/only 6,463 bp long/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Add Feature" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -82,8 +82,10 @@ describe("Add Feature dialog", () => {
     render(<FeatureDialog />);
 
     expect(field("Name").value).toBe("URA3");
-    expect(field("Start").value).toBe("3507");
-    expect(field("End").value).toBe("4310");
+    // Opening may move the origin, so read the range from the open document.
+    const [span] = useApp.getState().doc!.record.features[index].location.spans;
+    expect(field("Segment 1 start").value).toBe(String(span.start + 1));
+    expect(field("Segment 1 end").value).toBe(String(span.end));
     expect(screen.getByRole("radio", { name: "← Reverse" }).getAttribute("aria-checked")).toBe("true");
     const translate = screen.getByLabelText("Show translation") as HTMLInputElement;
     expect(translate.checked).toBe(false);
@@ -93,6 +95,44 @@ describe("Add Feature dialog", () => {
     const edited = useApp.getState().doc!.record.features[index];
     expect(edited.showTranslation).toBe(true);
     expect(edited.qualifiers.find((q) => q.key === "description")).toBeTruthy(); // other qualifiers kept
+  });
+
+  it("adds a feature in several segments, joined around the gap", async () => {
+    const user = userEvent.setup();
+    useApp.getState().openFeatureDialog({ mode: "add" });
+    render(<FeatureDialog />);
+
+    await user.type(field("Name"), "exons");
+    await user.type(field("Segment 1 start"), "100");
+    await user.type(field("Segment 1 end"), "200");
+    await user.click(screen.getByRole("button", { name: "+ Add Segment" }));
+    await user.type(field("Segment 2 start"), "150");
+    await user.type(field("Segment 2 end"), "400");
+    expect(screen.getByText(/must not overlap/)).toBeTruthy();
+    await user.clear(field("Segment 2 start"));
+    await user.type(field("Segment 2 start"), "301");
+    expect(screen.getByText("201 bp")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add Feature" }));
+
+    const features = useApp.getState().doc!.record.features;
+    const added = features[features.length - 1];
+    expect(added.label).toBe("exons");
+    expect(added.location.spans.map((s) => [s.start, s.end])).toEqual([[99, 200], [300, 400]]);
+  });
+
+  it("merges segments into one range", async () => {
+    const user = userEvent.setup();
+    useApp.getState().openFeatureDialog({ mode: "add" });
+    render(<FeatureDialog />);
+    await user.type(field("Segment 1 start"), "10");
+    await user.type(field("Segment 1 end"), "20");
+    await user.click(screen.getByRole("button", { name: "+ Add Segment" }));
+    await user.type(field("Segment 2 start"), "40");
+    await user.type(field("Segment 2 end"), "50");
+    await user.click(screen.getByRole("button", { name: "Merge Segments" }));
+    expect(field("Segment 1 start").value).toBe("10");
+    expect(field("Segment 1 end").value).toBe("50");
+    expect(screen.queryByLabelText("Segment 2 start")).toBeNull();
   });
 
   it("Escape closes without changing anything", async () => {

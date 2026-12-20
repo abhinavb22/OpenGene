@@ -5,6 +5,7 @@ import App from "./App";
 import { FeaturesWindow } from "./components/FeaturesWindow";
 import { PrimersWindow } from "./components/PrimersWindow";
 import { SettingsWindow } from "./components/SettingsWindow";
+import { AlignmentWindow } from "./components/AlignmentWindow";
 import "./styles.css";
 
 // Every OpenGene window loads this same page; the window's label decides
@@ -21,6 +22,8 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
       <PrimersWindow />
     ) : kind === "settings" ? (
       <SettingsWindow />
+    ) : kind.startsWith("alignment-") ? (
+      <AlignmentWindow />
     ) : (
       <App />
     )}

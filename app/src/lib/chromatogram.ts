@@ -18,7 +18,7 @@ export const TRACE_ROW = {
   gutter: 56,
   padRight: 14,
   /** Height of one lane of features over the row. */
-  featureLane: 15,
+  featureLane: 20,
   /** The sequence's own bases, over the read's. */
   reference: 16,
   /** Called bases and their quality bars. */

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   addStep,
+  chartLayout,
   connect,
   disconnect,
   levels,
   newStep,
   removeStep,
+  reserveStepIds,
   runOrder,
   runProtocol,
   runSummary,
@@ -257,7 +259,46 @@ describe("the mistakes a design can hold", () => {
   });
 });
 
+describe("laying the chart out top to bottom", () => {
+  it("puts a chain in one column, a row per step", () => {
+    const [a, b, c] = [source(), pcr(), cut()];
+    const at = chartLayout(chain(a, b, c));
+    expect([a, b, c].map((s) => at.get(s.id))).toEqual([
+      { row: 0, col: 0 },
+      { row: 1, col: 0 },
+      { row: 2, col: 0 },
+    ]);
+  });
+
+  it("centres a ligation under its parts and keeps each part's chain straight", () => {
+    const [a, b] = [source(), source()];
+    const pa = { ...pcr(), inputs: [a.id] };
+    const join = { ...newStep("ligate"), inputs: [pa.id, b.id] };
+    const at = chartLayout({ steps: [a, b, pa, join] });
+    expect(at.get(pa.id)).toEqual({ row: 1, col: at.get(a.id)!.col });
+    // Every sequence starts on the first row, however late it is used.
+    expect(at.get(b.id)!.row).toBe(0);
+    expect(at.get(join.id)).toEqual({ row: 2, col: 0.5 });
+  });
+
+  it("never stacks two steps in the same spot", () => {
+    const a = source();
+    const [x, y] = [{ ...cut(), inputs: [a.id] }, { ...pcr(), inputs: [a.id] }];
+    const at = chartLayout({ steps: [a, x, y] });
+    expect(at.get(x.id)!.row).toBe(at.get(y.id)!.row);
+    expect(Math.abs(at.get(x.id)!.col - at.get(y.id)!.col)).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe("editing the chart", () => {
+  it("gives a new step an id no loaded step already has", () => {
+    const loaded: Protocol = { steps: [{ id: "step-9000", kind: "source", inputs: [] }] };
+    reserveStepIds(loaded);
+    const added = newStep("pcr", ["step-9000"]);
+    expect(added.id).not.toBe("step-9000");
+    expect(runOrder(addStep(loaded, added))).toEqual(["step-9000", added.id]);
+  });
+
   it("runs the steps in the order they feed one another", () => {
     const [a, b, c] = [source(), pcr(), cut()];
     const protocol = { steps: [c, b, a].map((s, i) => ({ ...s, inputs: i === 2 ? [] : [[c, b, a][i + 1].id] })) };

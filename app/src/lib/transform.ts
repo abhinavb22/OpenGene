@@ -3,6 +3,7 @@
 // features, primers, the selection — with it. Pure functions.
 
 import type { Feature, FragmentEnd, Primer, SeqRecord, Selection, Span } from "../types";
+import { readAfterFlip, readAfterOrigin } from "./reads";
 import { reverseComplement } from "./seq";
 
 /** Where a selection ends up, or null when it no longer makes sense. */
@@ -55,6 +56,7 @@ export function reverseComplementRecord(record: SeqRecord): SeqRecord {
     sequence: reverseComplement(record.sequence),
     features: record.features.map((f) => flipFeature(f, len)),
     primers: record.primers.map((p) => flipPrimer(p, len)),
+    ...(record.reads ? { reads: record.reads.map((r) => readAfterFlip(r, len)) } : {}),
     ...(record.ends ? { ends: { left: flipEnd(record.ends.right), right: flipEnd(record.ends.left) } } : {}),
   };
 }
@@ -105,6 +107,7 @@ export function setOrigin(record: SeqRecord, at: number): SeqRecord {
       const from = (((p.start - start) % len) + len) % len;
       return { ...p, start: from, end: from + (p.end - p.start) };
     }),
+    ...(record.reads ? { reads: record.reads.map((r) => readAfterOrigin(r, start, len)) } : {}),
   };
 }
 

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use opengene_core::SeqRecord;
 use serde::{Deserialize, Serialize};
@@ -39,12 +39,19 @@ struct WindowInit {
     /// What to call a workspace window, when whoever asked for it said.
     #[serde(default)]
     name: Option<String>,
+    /// What an alignment window shows: the sequence, the read and how they line up.
+    #[serde(default)]
+    alignment: Option<serde_json::Value>,
+    /// A saved workspace file for a new workspace window to load.
+    #[serde(default)]
+    workspace: Option<String>,
 }
 
 #[derive(Default)]
 struct Windows {
     next_sequence: AtomicUsize,
     next_workspace: AtomicUsize,
+    next_alignment: AtomicUsize,
     inits: Mutex<HashMap<String, WindowInit>>,
     /// The sequence or workspace window used last, which menu commands go to.
     last_focused: Mutex<Option<String>>,
@@ -58,9 +65,11 @@ struct WorkspaceInfo {
 
 /// Files the operating system asked us to open (double-click in Finder,
 /// "Open With", or a path on the command line) that the interface has not
-/// picked up yet.
+/// picked up yet. The flag records that the first window has asked for
+/// them once: until then files wait here even if that window does not exist
+/// yet, because macOS hands over a double-clicked file before it is built.
 #[derive(Default)]
-struct PendingFiles(Mutex<Vec<String>>);
+struct PendingFiles(Mutex<Vec<String>>, AtomicBool);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -82,6 +91,26 @@ fn open_sequence_file(path: String) -> Result<OpenedFile, String> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.clone());
     Ok(OpenedFile { path, file_name, record: records.remove(0), record_count })
+}
+
+/// When a file was made and last changed, in milliseconds since 1970. Some
+/// filesystems keep no creation time; `created` is then absent.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileDates {
+    created: Option<u64>,
+    modified: Option<u64>,
+}
+
+#[tauri::command]
+fn file_dates(path: String) -> Result<FileDates, String> {
+    let meta = std::fs::metadata(&path).map_err(|e| format!("could not read {path}: {e}"))?;
+    let millis = |t: std::io::Result<std::time::SystemTime>| {
+        t.ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as u64)
+    };
+    Ok(FileDates { created: millis(meta.created()), modified: millis(meta.modified()) })
 }
 
 /// Writes a record to `path` as GenBank. The interface sends the record it
@@ -132,14 +161,42 @@ fn save_text_file(path: String, text: String) -> Result<String, String> {
 }
 
 /// Works out where a read sits on a sequence, for putting a trace on a map.
+/// Reads over 1000 bases are taken as Nanopore and placed with minimap2.
 /// `None` means the read does not belong to this sequence.
 #[tauri::command]
 fn align_read(reference: String, circular: bool, read: String) -> Option<opengene_core::Alignment> {
-    opengene_core::align_read(&reference, circular, &read)
+    opengene_core::place_read(&reference, circular, &read)
+}
+
+/// Every record in a sequencing result file (.ab1, FASTA, FASTQ, GenBank),
+/// each to be aligned on its own.
+#[tauri::command]
+fn read_all_records(path: String) -> Result<Vec<SeqRecord>, String> {
+    opengene_core::read_path(&path).map_err(|e| e.to_string())
+}
+
+/// Opens a window showing one read aligned to a sequence, base by base.
+#[tauri::command]
+fn open_alignment_window(app: AppHandle, title: String, alignment: serde_json::Value) -> Result<String, String> {
+    let windows = app.state::<Windows>();
+    let n = windows.next_alignment.fetch_add(1, Ordering::Relaxed) + 1;
+    let label = format!("alignment-{n}");
+    windows.inits.lock().unwrap().insert(
+        label.clone(),
+        WindowInit { alignment: Some(alignment), ..WindowInit::default() },
+    );
+    WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+        .title(title)
+        .inner_size(900.0, 640.0)
+        .min_inner_size(520.0, 300.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(label)
 }
 
 #[tauri::command]
 fn take_pending_files(pending: tauri::State<PendingFiles>) -> Vec<String> {
+    pending.1.store(true, Ordering::Relaxed);
     std::mem::take(&mut *pending.0.lock().unwrap())
 }
 
@@ -164,15 +221,44 @@ fn create_window(app: &AppHandle, kind: &str, init: WindowInit) -> tauri::Result
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn new_window(
     app: AppHandle,
+    window: WebviewWindow,
     kind: String,
     paths: Vec<String>,
     docs: Vec<serde_json::Value>,
     name: Option<String>,
+    workspace: Option<String>,
+    as_tab: Option<bool>,
 ) -> Result<String, String> {
-    create_window(&app, &kind, WindowInit { paths, docs, name }).map_err(|e| e.to_string())
+    let label = create_window(&app, &kind, WindowInit { paths, docs, name, alignment: None, workspace })
+        .map_err(|e| e.to_string())?;
+    if as_tab == Some(true)
+        && let Some(created) = app.get_webview_window(&label)
+    {
+        add_as_tab(&window, &created);
+    }
+    Ok(label)
 }
+
+/// Puts `child` into `parent`'s native tab group (macOS only; elsewhere it stays a window).
+#[cfg(target_os = "macos")]
+fn add_as_tab(parent: &WebviewWindow, child: &WebviewWindow) {
+    use objc2_app_kit::{NSWindow, NSWindowOrderingMode};
+    let (Ok(p), Ok(c)) = (parent.ns_window(), child.ns_window()) else { return };
+    // Pointers are not Send; AppKit wants this on the main thread.
+    let (p, c) = (p as usize, c as usize);
+    let _ = parent.run_on_main_thread(move || {
+        // SAFETY: both are live NSWindows owned by tao; we are on the main thread.
+        let (p, c) = unsafe { (&*(p as *const NSWindow), &*(c as *const NSWindow)) };
+        p.addTabbedWindow_ordered(c, NSWindowOrderingMode::Above);
+        c.makeKeyAndOrderFront(None);
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn add_as_tab(_parent: &WebviewWindow, _child: &WebviewWindow) {}
 
 /// Called by each new window once: what it should open.
 #[tauri::command]
@@ -213,12 +299,13 @@ fn queue_files(app: &AppHandle, paths: Vec<String>) {
     if paths.is_empty() {
         return;
     }
-    if app.get_webview_window("main").is_some() {
-        app.state::<PendingFiles>().0.lock().unwrap().extend(paths);
+    let pending = app.state::<PendingFiles>();
+    if app.get_webview_window("main").is_some() || !pending.1.load(Ordering::Relaxed) {
+        pending.0.lock().unwrap().extend(paths);
         let _ = app.emit_to("main", "files-pending", ());
     } else {
         for path in paths {
-            let _ = create_window(app, "sequence", WindowInit { paths: vec![path], docs: vec![], name: None });
+            let _ = create_window(app, "sequence", WindowInit { paths: vec![path], docs: vec![], ..WindowInit::default() });
         }
     }
 }
@@ -229,6 +316,14 @@ fn document_windows(app: &AppHandle) -> Vec<WebviewWindow> {
 
 /// The window menu commands act on: the focused sequence or workspace
 /// window, else the one used last (e.g. while the Features window has focus).
+/// The focused window when it is not a sequence or workspace window.
+fn focused_side_window(app: &AppHandle) -> Option<WebviewWindow> {
+    let documents: Vec<String> = document_windows(app).iter().map(|w| w.label().to_string()).collect();
+    app.webview_windows()
+        .into_values()
+        .find(|w| w.is_focused().unwrap_or(false) && !documents.contains(&w.label().to_string()))
+}
+
 fn command_target(app: &AppHandle) -> Option<WebviewWindow> {
     let windows = document_windows(app);
     if let Some(w) = windows.iter().find(|w| w.is_focused().unwrap_or(false)) {
@@ -312,13 +407,23 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     let save_as = MenuItemBuilder::with_id("save-as", "Save As…")
         .accelerator("CmdOrCtrl+Shift+S")
         .build(app)?;
+    let open_workspace = MenuItemBuilder::with_id("open-workspace", "Open Workspace…").build(app)?;
+    let save_workspace = MenuItemBuilder::with_id("save-workspace", "Save Workspace…").build(app)?;
+    let align_result = MenuItemBuilder::with_id("align-result", "Add Sequencing Result…")
+        .accelerator("CmdOrCtrl+Shift+A")
+        .build(app)?;
     let file = SubmenuBuilder::new(app, "File")
         .item(&open)
         .item(&import)
         .item(&new_workspace)
         .separator()
+        .item(&align_result)
+        .separator()
         .item(&save)
         .item(&save_as)
+        .separator()
+        .item(&open_workspace)
+        .item(&save_workspace)
         .separator()
         .close_window();
     // On macOS, Settings belongs in the application menu.
@@ -328,9 +433,13 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
 
     let reverse_complement = MenuItemBuilder::with_id("reverse-complement", "Reverse Complement").build(app)?;
     let set_origin = MenuItemBuilder::with_id("set-origin", "Set Origin Here").build(app)?;
+    // Undo and Redo are our own commands, so they step through sequence
+    // edits; in a text field the page passes them on to the field.
+    let undo = MenuItemBuilder::with_id("undo", "Undo").accelerator("CmdOrCtrl+Z").build(app)?;
+    let redo = MenuItemBuilder::with_id("redo", "Redo").accelerator("CmdOrCtrl+Shift+Z").build(app)?;
     let edit = SubmenuBuilder::new(app, "Edit")
-        .undo()
-        .redo()
+        .item(&undo)
+        .item(&redo)
         .separator()
         .cut()
         .item(&copy_top)
@@ -437,7 +546,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .manage(PendingFiles(Mutex::new(command_line_files())))
+        .manage(PendingFiles(Mutex::new(command_line_files()), AtomicBool::new(false)))
         .manage(Windows::default())
         .setup(|app| {
             build_menu(app.handle())?;
@@ -450,6 +559,11 @@ pub fn run() {
                 "show-primers" => show_side_window(app, PRIMERS_WINDOW, "Primers", (720.0, 520.0)),
                 "settings" => show_side_window(app, SETTINGS_WINDOW, "Settings", (560.0, 420.0)),
                 "new-workspace" => create_window(app, "workspace", WindowInit::default()).map(|_| ()),
+                // In a side window (features, primers, settings) Undo is the text field's own.
+                "undo" | "redo" if focused_side_window(app).is_some() => {
+                    let window = focused_side_window(app).unwrap();
+                    window.eval(format!("document.execCommand('{id}')"))
+                }
                 // Every other command is for the window being worked in.
                 _ => match command_target(app) {
                     Some(window) => app.emit_to(window.label(), "menu", id),
@@ -486,6 +600,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             open_sequence_file,
+            file_dates,
             take_pending_files,
             new_window,
             take_window_init,
@@ -499,7 +614,9 @@ pub fn run() {
             web::save_in_folder,
             web::download_dir,
             web::set_download_dir,
-            align_read
+            align_read,
+            read_all_records,
+            open_alignment_window
         ])
         .build(tauri::generate_context!())
         .expect("error while starting OpenGene");

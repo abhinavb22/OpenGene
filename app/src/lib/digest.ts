@@ -4,7 +4,7 @@
 
 import type { Feature, FragmentEnd, Span, SeqRecord } from "../types";
 import { enzymeGroups, findSites, type CutSite, type EnzymeGroup, type EnzymeSet } from "./enzymes";
-import { formatBp, reverseComplement, tidyName } from "./seq";
+import { complement, formatBp, reverseComplement, tidyName } from "./seq";
 
 /**
  * One end of a fragment. `top` is the single-stranded stretch read along the
@@ -128,8 +128,8 @@ function windowRanges(start: number, length: number, seqLen: number): [number, n
 
 /**
  * A feature moved into a fragment's coordinates, or null when the fragment
- * holds none of it. A feature the enzymes cut through is marked partial at
- * the end that was lost, as GenBank writes `<1..200`.
+ * holds none of it. A feature the enzymes cut through is disrupted, so it is
+ * dropped: no fragment carries it, nor anything made from them later.
  */
 function carryFeature(feature: Feature, start: number, length: number, seqLen: number): Feature | null {
   const spans: Span[] = [];
@@ -138,13 +138,14 @@ function carryFeature(feature: Feature, start: number, length: number, seqLen: n
       const lo = Math.max(span.start, from);
       const hi = Math.min(span.end, to);
       if (lo >= hi) continue;
+      if (lo > span.start || hi < span.end) return null;
       const shift = (base: number) => (base - start + seqLen) % seqLen;
       spans.push({
         start: shift(lo),
         end: shift(lo) + (hi - lo),
         strand: span.strand,
-        partialStart: span.partialStart || lo > span.start,
-        partialEnd: span.partialEnd || hi < span.end,
+        partialStart: span.partialStart,
+        partialEnd: span.partialEnd,
       });
     }
   }
@@ -255,6 +256,35 @@ export function endDetail(end: End): string {
   if (end.kind === "blunt") return "Blunt end";
   const strand = end.kind === "5" ? "5′ overhang" : "3′ overhang";
   return `${strand} ${end.top} (${reverseComplement(end.top)} on the other strand)`;
+}
+
+/**
+ * How a cut fragment's bottom strand differs from its top at the two ends, for
+ * drawing. The top strand is the sequence itself; at a 5′ end on the left (or
+ * a 3′ end on the right) the bottom strand stops short, and at a 3′ end on the
+ * left (or a 5′ end on the right) it runs on past the top. `leftExtra` and
+ * `rightExtra` are those bottom bases, written 3′→5′ as the view draws them.
+ */
+export interface StrandEnds {
+  leftMissing: number;
+  rightMissing: number;
+  leftExtra: string;
+  rightExtra: string;
+}
+
+export const PLAIN_ENDS: StrandEnds = { leftMissing: 0, rightMissing: 0, leftExtra: "", rightExtra: "" };
+
+export function strandEnds(record: Pick<SeqRecord, "ends" | "topology" | "sequence">): StrandEnds {
+  const ends = record.ends;
+  if (!ends || record.topology !== "linear") return PLAIN_ENDS;
+  const { left, right } = ends;
+  const len = record.sequence.length;
+  return {
+    leftMissing: left.kind === "5" ? Math.min(left.top.length, len) : 0,
+    rightMissing: right.kind === "3" ? Math.min(right.top.length, len) : 0,
+    leftExtra: left.kind === "3" ? complement(left.top) : "",
+    rightExtra: right.kind === "5" ? complement(right.top) : "",
+  };
 }
 
 /** Why a digest cannot be run, in a sentence, or null when it can. */

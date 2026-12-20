@@ -3,7 +3,6 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import sample from "../../../dev-fixtures/sample_1.json";
 import { SequenceView } from "../SequenceView";
-import { useWorkspace } from "../../store";
 import { doc, openTestDoc, renderInDoc } from "./testDoc";
 import { OVERVIEW, baseAtX, xOfBase } from "../../lib/overview";
 import type { SeqRecord } from "../../types";
@@ -41,7 +40,7 @@ afterEach(() => {
 function show() {
   openTestDoc(record);
   doc.setState({ view: "sequence" });
-  useWorkspace.setState({ seqFontSize: 15 });
+  doc.setState({ seqFontSize: 15 });
   return renderInDoc(<SequenceView />);
 }
 

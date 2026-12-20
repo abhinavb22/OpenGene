@@ -10,7 +10,7 @@ import { createContext, useContext } from "react";
 import { create, useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { AlignedTrace, Feature, OpenedFile, Primer, SeqRecord, Selection } from "./types";
-import { featureSelection } from "./lib/seq";
+import { featureSelection, reverseComplement } from "./lib/seq";
 import { primerSelection } from "./lib/primers";
 import { codonsSelection } from "./lib/copy";
 import type { Codon } from "./lib/translate";
@@ -19,13 +19,40 @@ import type { EnzymeSet } from "./lib/enzymes";
 import { flipSelection, moveSelection, reverseComplementRecord, setOrigin } from "./lib/transform";
 import { orientToOri, orientationNotice } from "./lib/orient";
 import { withTrace, withoutTrace } from "./lib/trace";
+import { splitReads, type LinkedRead } from "./lib/reads";
 import { EMPTY_PROTOCOL, type Protocol } from "./lib/protocol";
+import {
+  deleteKey,
+  extendFeature,
+  insertSeq,
+  insertionFeature,
+  nextInsertionName,
+  rangesAfter,
+  replaceSelection,
+  type EditResult,
+  type Range,
+} from "./lib/edit";
 import { appSettings } from "./appSettings";
 
-export type View = "map" | "sequence" | "trace";
+export type View = "map" | "sequence" | "trace" | "sequencing";
+
+/**
+ * A sequencing file that has been aligned and is waiting for the user to
+ * confirm its name and date. `reads` are the ones not linked yet; `already`
+ * are the linked reads that hold the same bases.
+ */
+export interface PendingSequencing {
+  docId: number;
+  defaultName: string;
+  /** ISO date and time of the file, its creation date unless the filesystem keeps none. */
+  date: string;
+  dateKind: "created" | "modified";
+  reads: LinkedRead[];
+  already: LinkedRead[];
+}
 
 /** A workspace window shows either its panes of sequences or a workflow. */
-export type WorkspaceView = "panes" | "flow";
+export type WorkspaceView = "panes" | "flow" | "primers";
 
 /** How wide one base is drawn in the trace view, and the steps its zoom takes. */
 export const TRACE_ZOOMS = [6, 10, 16, 24, 36];
@@ -54,6 +81,10 @@ export interface DocState {
   selectedCodons: Codon[] | null;
   hoveredFeature: number | null;
   showComplement: boolean;
+  /** Sequence text size in px (one of FONT_SIZES), this sequence's own. New ones start at the last size chosen. */
+  seqFontSize: number;
+  /** Reads tab text size in px (one of READS_FONT_SIZES), this sequence's own. */
+  readsFontSize: number;
   /** Translations under every coding feature in the sequence view. */
   showTranslations: boolean;
   /** Open reading frames (ATG…stop) in the sequence view. */
@@ -82,14 +113,48 @@ export interface DocState {
   seqLayout: { fontSize: number; basesPerRow: number } | null;
   /** Bumped when another view asks the sequence view to scroll to the selection. */
   revealToken: number;
+  /** Bumped by ⌘F: the sequence view opens its search bar. */
+  findToken: number;
+  /** The bases can't be typed over while this is on (it is, as a sequence opens). */
+  locked: boolean;
+  /** The "Add to bottom strand" dialog: where its bases go, or null when closed. */
+  bottomStrandDialog: { at: number } | null;
+  /**
+   * Bases typed, pasted or added since the sequence was opened, drawn in
+   * their own colour. Only in the app: reopening the file forgets them.
+   */
+  editedRanges: Range[];
+  /** Sequence edits that ⌘Z steps back through, latest last. */
+  undoStack: EditSnapshot[];
+  redoStack: EditSnapshot[];
+  /** The run of bases being typed now: its caret and its Insertion feature, so typing on extends it. */
+  typingRun: { end: number; feature: number | null } | null;
   /** Which trace the trace view shows: its id, or SELF_TRACE for a trace file's own. */
   selectedTrace: string | null;
   /** How wide one base is drawn in the trace view. */
   traceZoom: number;
   /** The called bases of any traces, under the sequence. */
   showTraces: boolean;
+  /** Link sequencing reads to this sequence (they are saved in the file). */
+  addReads: (reads: LinkedRead[]) => void;
+  /** Make one linked sequence the reference (null: none); differences from it are marked on the sequence. */
+  setReference: (id: string | null) => void;
+  /** Take linked reads off this sequence. */
+  removeReads: (ids: string[]) => void;
+  /** Write linked reads compactly (only what differs from the sequence) when the file is saved. */
+  compactReads: (ids: string[]) => void;
+  /**
+   * Whether editing the bases warns about the linked reads: asks, was
+   * ignored until the next save, or was switched off for this open document.
+   * Never saved: reopening the file asks again.
+   */
+  readsWarn: "ask" | "skip" | "off";
+  /** The edit held back by the warning, waiting for the user's choice. */
+  readsWarning: { retry: () => void } | null;
+  answerReadsWarning: (answer: "ignore" | "off" | "cancel") => void;
 
   setView: (view: View) => void;
+  openFind: () => void;
   select: (selection: Selection | null, opts?: { reveal?: boolean }) => void;
   selectFeature: (index: number, opts?: { reveal?: boolean }) => void;
   selectAll: () => void;
@@ -101,6 +166,13 @@ export interface DocState {
   selectCodons: (codons: Codon[]) => void;
   hover: (index: number | null) => void;
   toggleComplement: () => void;
+  setSeqFontSize: (fontSize: number) => void;
+  /** ⌘+ (1: bigger text, fewer bases per row) and ⌘− (-1). */
+  stepTextSize: (direction: 1 | -1) => void;
+  setReadsFontSize: (fontSize: number) => void;
+  /** ⌘+ / ⌘− while the Reads tab is showing. */
+  stepReadsTextSize: (direction: 1 | -1) => void;
+
   toggleTranslations: () => void;
   toggleOrfs: () => void;
   setOrfFrames: (frames: number[]) => void;
@@ -129,31 +201,125 @@ export interface DocState {
   selectTrace: (id: string | null) => void;
   setTraceZoom: (px: number) => void;
   toggleTraces: () => void;
+  toggleLocked: () => void;
+  openBottomStrandDialog: (dialog: { at: number } | null) => void;
+  /** Typing or pasting into the top strand: the selection replaced by `bases`. */
+  typeBases: (bases: string, opts?: { typed?: boolean }) => EditResult | null;
+  /** `bases`, read 5′→3′ on the bottom strand, put in at boundary `at`. */
+  addToBottomStrand: (at: number, bases: string) => EditResult | null;
+  /** Backspace / Delete. */
+  deleteBases: (forward: boolean) => EditResult | null;
+  /** Step back through sequence edits (⌘Z); false when there is nothing to undo. */
+  undo: () => boolean;
+  /** Step forward again (⌘⇧Z). */
+  redo: () => boolean;
 }
+
+/** What an undo puts back. */
+export interface EditSnapshot {
+  record: SeqRecord;
+  selection: Selection | null;
+  editedRanges: Range[];
+  edited: boolean;
+}
+
+const UNDO_LIMIT = 200;
 
 export type DocStore = StoreApi<DocState>;
 
 export function createDocStore(opened: OpenedFile): DocStore {
   // Files read before primers existed (and FASTA) have no primer list.
-  const doc: OpenedFile = { ...opened, record: { ...opened.record, primers: opened.record.primers ?? [] } };
+  // Linked sequencing reads come out of the features here, and go back in on save.
+  const doc: OpenedFile = { ...opened, record: splitReads({ ...opened.record, primers: opened.record.primers ?? [] }) };
   return createStore<DocState>((set, get) => {
+    // Primer edits aren't undone by ⌘Z, and undoing a sequence edit made
+    // before them would lose them, so they start the history afresh.
+    const noHistory = { undoStack: [] as EditSnapshot[], redoStack: [] as EditSnapshot[], typingRun: null };
+    // Adding, editing or deleting a feature is a step ⌘Z takes back.
     const withFeatures = (features: Feature[]) => ({
       doc: { ...get().doc, record: { ...get().doc.record, features } },
       featureDialog: null,
       edited: true,
+      undoStack: [...get().undoStack, snapshot()].slice(-UNDO_LIMIT),
+      redoStack: [] as EditSnapshot[],
+      typingRun: null,
     });
+    // Linking or unlinking a read is a step ⌘Z takes back.
+    const withReads = (reads: LinkedRead[]) => ({
+      doc: { ...get().doc, record: { ...get().doc.record, reads } },
+      edited: true,
+      undoStack: [...get().undoStack, snapshot()].slice(-UNDO_LIMIT),
+      redoStack: [] as EditSnapshot[],
+      typingRun: null,
+    });
+    // Other changes to the record (reverse complement, origin, traces) can't
+    // be undone, and would be lost by undoing an edit made before them, so
+    // they end the edit history; their positions no longer match the coloured bases either.
     const withRecord = (record: SeqRecord) => ({
       doc: { ...get().doc, record },
       featureDialog: null,
       primerDialog: null,
       edited: true,
+      ...noHistory,
+      editedRanges: [],
     });
     const withPrimers = (primers: Primer[]) => ({
       doc: { ...get().doc, record: { ...get().doc.record, primers } },
       primerDialog: null,
       edited: true,
+      ...noHistory,
     });
-    return {
+    /** A typed edit applied: the caret after it, and a word about anything it dropped. */
+    const snapshot = (): EditSnapshot => {
+      const { doc, selection, editedRanges, edited } = get();
+      return { record: doc.record, selection, editedRanges, edited };
+    };
+    const restore = (shot: EditSnapshot) => ({
+      doc: { ...get().doc, record: shot.record },
+      selection: shot.selection,
+      editedRanges: shot.editedRanges,
+      edited: shot.edited,
+      typingRun: null,
+      selectedFeature: null,
+      selectedPrimer: null,
+      selectedCodons: null,
+      hoveredFeature: null,
+      hoveredPrimer: null,
+    });
+    /**
+     * A sequence edit applied: the caret after it, the edited bases marked,
+     * and a step to undo. A run of typing is one step, so ⌘Z takes it all back.
+     */
+    const applyEdit = (
+      done: EditResult,
+      opts: { continuing?: boolean; typingRun?: DocState["typingRun"] } = {},
+    ): EditResult => {
+      const traces = get().doc.record.traces ?? [];
+      const selectedTrace = get().selectedTrace;
+      const keptTraces = done.record.traces ?? [];
+      const undoStack = opts.continuing ? get().undoStack : [...get().undoStack, snapshot()].slice(-UNDO_LIMIT);
+      set({
+        doc: { ...get().doc, record: done.record },
+        featureDialog: null,
+        primerDialog: null,
+        edited: true,
+        undoStack,
+        redoStack: [],
+        typingRun: opts.typingRun ?? null,
+        editedRanges: rangesAfter(get().editedRanges, done.ops),
+        selection: { start: done.caret, end: done.caret },
+        selectedFeature: null,
+        selectedPrimer: null,
+        selectedCodons: null,
+        hoveredFeature: null,
+        hoveredPrimer: null,
+        ...(traces.length !== keptTraces.length && !keptTraces.some((t) => t.id === selectedTrace)
+          ? { selectedTrace: keptTraces[0]?.id ?? null }
+          : {}),
+      });
+      return done;
+    };
+    const state: DocState = {
       doc,
       view: doc.record.trace ? "trace" : doc.record.topology === "circular" ? "map" : "sequence",
       selection: null,
@@ -161,6 +327,8 @@ export function createDocStore(opened: OpenedFile): DocStore {
       selectedCodons: null,
       hoveredFeature: null,
       showComplement: true,
+      seqFontSize: storedFontSize(),
+      readsFontSize: storedReadsFontSize(),
       showTranslations: false,
       showOrfs: false,
       orfFrames: [...ALL_FRAMES],
@@ -176,13 +344,48 @@ export function createDocStore(opened: OpenedFile): DocStore {
       edited: false,
       seqLayout: null,
       revealToken: 0,
+      findToken: 0,
       // A trace file opens on its own chromatogram; a sequence with traces
       // added opens on the first of them.
       selectedTrace: doc.record.trace ? SELF_TRACE : (doc.record.traces?.[0]?.id ?? null),
       traceZoom: DEFAULT_TRACE_ZOOM,
       showTraces: true,
+      locked: true,
+      bottomStrandDialog: null,
+      editedRanges: [],
+      undoStack: [],
+      redoStack: [],
+      typingRun: null,
 
+      readsWarn: "ask",
+      readsWarning: null,
+      answerReadsWarning: (answer) => {
+        const held = get().readsWarning;
+        set({ readsWarning: null, ...(answer === "ignore" ? { readsWarn: "skip" as const } : answer === "off" ? { readsWarn: "off" as const } : {}) });
+        if (held && answer !== "cancel") held.retry();
+      },
+      addReads: (added) => {
+        const reads = [...(get().doc.record.reads ?? []), ...added];
+        set({ ...withReads(reads), view: "sequencing" });
+      },
+      compactReads: (ids) =>
+        set(
+          withReads(
+            (get().doc.record.reads ?? []).map((r) => (ids.includes(r.id) ? { ...r, stored: "compact" as const } : r)),
+          ),
+        ),
+      setReference: (id) =>
+        set(
+          withReads(
+            (get().doc.record.reads ?? []).map((r) => {
+              const { reference: _drop, ...rest } = r;
+              return r.id === id ? { ...rest, reference: true } : rest;
+            }),
+          ),
+        ),
+      removeReads: (ids) => set(withReads((get().doc.record.reads ?? []).filter((r) => !ids.includes(r.id)))),
       setView: (view) => set({ view, revealToken: get().revealToken + 1 }),
+      openFind: () => set({ findToken: get().findToken + 1 }),
       select: (selection, opts) =>
         set((s) => ({
           selection,
@@ -243,6 +446,34 @@ export function createDocStore(opened: OpenedFile): DocStore {
       },
       hover: (index) => set({ hoveredFeature: index }),
       toggleComplement: () => set((s) => ({ showComplement: !s.showComplement })),
+        setSeqFontSize: (seqFontSize) => {
+          try {
+            localStorage.setItem(FONT_SIZE_KEY, String(seqFontSize));
+          } catch {
+            // Not remembered; still applies now.
+          }
+          set({ seqFontSize });
+        },
+        stepTextSize: (direction) => {
+          const sizes = FONT_SIZES as readonly number[];
+          const i = Math.max(0, sizes.indexOf(get().seqFontSize));
+          const next = sizes[Math.min(sizes.length - 1, Math.max(0, i + direction))];
+          if (next !== get().seqFontSize) get().setSeqFontSize(next);
+        },
+        setReadsFontSize: (readsFontSize) => {
+          try {
+            localStorage.setItem(READS_FONT_SIZE_KEY, String(readsFontSize));
+          } catch {
+            // Not remembered; still applies now.
+          }
+          set({ readsFontSize });
+        },
+        stepReadsTextSize: (direction) => {
+          const sizes = READS_FONT_SIZES as readonly number[];
+          const i = Math.max(0, sizes.indexOf(get().readsFontSize));
+          const next = sizes[Math.min(sizes.length - 1, Math.max(0, i + direction))];
+          if (next !== get().readsFontSize) get().setReadsFontSize(next);
+        },
       toggleTranslations: () => set((s) => ({ showTranslations: !s.showTranslations })),
       // Showing ORFs always starts from every frame on both strands; the frame
       // checkboxes only narrow that down afterwards.
@@ -303,7 +534,13 @@ export function createDocStore(opened: OpenedFile): DocStore {
           selectedCodons: null,
           hoveredFeature: null,
         }),
-      markSaved: (path, fileName) => set({ edited: false, savedPath: path, doc: { ...get().doc, path, fileName } }),
+      markSaved: (path, fileName) =>
+        set({
+          edited: false,
+          savedPath: path,
+          doc: { ...get().doc, path, fileName },
+          readsWarn: get().readsWarn === "skip" ? "ask" : get().readsWarn,
+        }),
       setSeqLayout: (seqLayout) => {
         const now = get().seqLayout;
         if (now?.fontSize !== seqLayout.fontSize || now?.basesPerRow !== seqLayout.basesPerRow) set({ seqLayout });
@@ -323,6 +560,89 @@ export function createDocStore(opened: OpenedFile): DocStore {
       selectTrace: (selectedTrace) => set({ selectedTrace }),
       setTraceZoom: (traceZoom) => set({ traceZoom }),
       toggleTraces: () => set((state) => ({ showTraces: !state.showTraces })),
+      toggleLocked: () => set((s) => ({ locked: !s.locked })),
+      openBottomStrandDialog: (bottomStrandDialog) => set({ bottomStrandDialog }),
+      typeBases: (bases, opts) => {
+        const { doc, selection, typingRun } = get();
+        if (!selection) return null;
+        const typed = !!opts?.typed;
+        const caretHere = selection.start === selection.end ? selection.start : null;
+        // Typing on from where the last key left the caret carries on the same run.
+        const continuing = typed && typingRun != null && caretHere === typingRun.end;
+        const done = replaceSelection(doc.record, selection, bases);
+        const start = done.caret - bases.length;
+        let feature: number | null = null;
+        if (appSettings().insertionFeatures) {
+          const run = continuing ? typingRun!.feature : null;
+          const span = run != null ? done.record.features[run]?.location.spans.slice(-1)[0] : undefined;
+          if (run != null && span && span.end === start) {
+            done.record = extendFeature(done.record, run, done.caret);
+            feature = run;
+          } else {
+            const name = nextInsertionName(done.record.features);
+            done.record = { ...done.record, features: [...done.record.features, insertionFeature(name, start, done.caret)] };
+            feature = done.record.features.length - 1;
+          }
+        }
+        return applyEdit(done, { continuing, typingRun: typed ? { end: done.caret, feature } : null });
+      },
+      addToBottomStrand: (at, bases) => {
+        // Read 5′→3′ on the bottom strand, so the top strand gets its reverse complement.
+        const done = insertSeq(get().doc.record, at, reverseComplement(bases));
+        if (appSettings().insertionFeatures) {
+          const name = nextInsertionName(done.record.features);
+          done.record = {
+            ...done.record,
+            features: [...done.record.features, insertionFeature(name, at, done.caret, "reverse")],
+          };
+        }
+        set({ bottomStrandDialog: null });
+        return applyEdit(done);
+      },
+      deleteBases: (forward) => {
+        const { doc, selection, typingRun } = get();
+        if (!selection) return null;
+        const done = deleteKey(doc.record, selection, forward);
+        if (!done) return null;
+        // Backspacing a typo while typing stays in the same run (and the same undo step).
+        const backspacing = !forward && typingRun != null && selection.start === selection.end && selection.start === typingRun.end;
+        const feature = backspacing && typingRun!.feature != null && done.record.features[typingRun!.feature] ? typingRun!.feature : null;
+        return applyEdit(done, {
+          continuing: backspacing,
+          typingRun: backspacing ? { end: done.caret, feature } : null,
+        });
+      },
+      undo: () => {
+        const { undoStack, redoStack } = get();
+        const shot = undoStack[undoStack.length - 1];
+        if (!shot) return false;
+        set({ ...restore(shot), undoStack: undoStack.slice(0, -1), redoStack: [...redoStack, snapshot()] });
+        return true;
+      },
+      redo: () => {
+        const { undoStack, redoStack } = get();
+        const shot = redoStack[redoStack.length - 1];
+        if (!shot) return false;
+        set({ ...restore(shot), redoStack: redoStack.slice(0, -1), undoStack: [...undoStack, snapshot()] });
+        return true;
+      },
+    };
+    // Editing the bases of a sequence with linked reads asks first (once, or never if told not to).
+    const guard =
+      <A extends unknown[], R>(edit: (...args: A) => R) =>
+      (...args: A): R | null => {
+        const { readsWarn, doc: now } = get();
+        if (readsWarn === "ask" && now.record.reads?.length) {
+          set({ readsWarning: { retry: () => void edit(...args) } });
+          return null;
+        }
+        return edit(...args);
+      };
+    return {
+      ...state,
+      typeBases: guard(state.typeBases),
+      addToBottomStrand: guard(state.addToBottomStrand),
+      deleteBases: guard(state.deleteBases),
     };
   });
 }
@@ -360,6 +680,19 @@ function storedFontSize(): number {
   }
 }
 
+/** Text size steps of the Reads tab, kept apart from the sequence view's. */
+export const READS_FONT_SIZES = [9, 11, 13, 16, 20] as const;
+export const DEFAULT_READS_FONT_SIZE = 13;
+const READS_FONT_SIZE_KEY = "opengene.readsFontSize";
+function storedReadsFontSize(): number {
+  try {
+    const v = Number(localStorage.getItem(READS_FONT_SIZE_KEY));
+    return (READS_FONT_SIZES as readonly number[]).includes(v) ? v : DEFAULT_READS_FONT_SIZE;
+  } catch {
+    return DEFAULT_READS_FONT_SIZE;
+  }
+}
+
 interface WorkspaceState {
   /** Every open sequence, in the order they were opened. */
   docs: WorkspaceDoc[];
@@ -373,8 +706,6 @@ interface WorkspaceState {
   sidebarOpen: boolean;
   /** What this workspace window is called, when it was given a name. */
   windowName: string | null;
-  /** Sequence text size in px (one of FONT_SIZES). Remembered between launches. */
-  seqFontSize: number;
   /** A short message shown briefly, e.g. after copying. */
   notice: { text: string; id: number } | null;
   error: string | null;
@@ -384,10 +715,15 @@ interface WorkspaceState {
   ligateDialog: boolean;
   /** The Add Trace dialog. */
   traceDialog: boolean;
+  /** The name prompt for File → Add Sequencing Result…, or null when closed. */
+  sequencingImport: PendingSequencing | null;
+  setSequencingImport: (p: PendingSequencing | null) => void;
   /** The Import dialog (File → Import…), which fetches from a database. */
   importDialog: boolean;
   /** What the workspace window is showing: its panes, or a workflow. */
   workspaceView: WorkspaceView;
+  /** The primer highlighted in the primers view (a `primerKey`). */
+  selectedPrimer: string | null;
   /** The workflows in this window: cloning designs, each a chart of its own. */
   workflows: Workflow[];
   /** The workflow being shown, if one is. */
@@ -401,9 +737,6 @@ interface WorkspaceState {
   setPaneCount: (count: number) => void;
   setActivePane: (pane: number) => void;
   toggleSidebar: () => void;
-  setSeqFontSize: (fontSize: number) => void;
-  /** ⌘+ (1: bigger text, fewer bases per row) and ⌘− (-1). */
-  stepTextSize: (direction: 1 | -1) => void;
   showNotice: (text: string) => void;
   setError: (error: string | null) => void;
   openPcrDialog: (open: boolean) => void;
@@ -416,10 +749,13 @@ interface WorkspaceState {
   /** Start a workflow and show it. Unnamed, it is called Workflow 1, 2, … */
   newWorkflow: (name?: string) => number;
   openWorkflow: (id: number) => void;
+  openPrimers: (key: string | null) => void;
   removeWorkflow: (id: number) => void;
   renameWorkflow: (id: number, name: string) => void;
   /** Replace the steps of the workflow being shown. */
   setProtocol: (protocol: Protocol) => void;
+  /** Remember which documents a workflow's run made. */
+  setWorkflowOutputs: (id: number, outputs: Record<string, number>) => void;
 }
 
 /** A cloning design: steps that feed one another, under a name. */
@@ -427,6 +763,8 @@ export interface Workflow {
   id: number;
   name: string;
   protocol: Protocol;
+  /** The sequences its last run made, by step id → document id. */
+  outputs?: Record<string, number>;
 }
 
 /** What the next workflow is called unless it is given a name. */
@@ -452,15 +790,17 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   activePane: 0,
   sidebarOpen: true,
   windowName: null,
-  seqFontSize: storedFontSize(),
   notice: null,
   error: null,
   pcrDialog: false,
   digestDialog: false,
   ligateDialog: false,
   traceDialog: false,
+  sequencingImport: null,
+  setSequencingImport: (sequencingImport) => set({ sequencingImport }),
   importDialog: false,
   workspaceView: "panes",
+  selectedPrimer: null,
   workflows: [],
   activeWorkflow: null,
 
@@ -557,6 +897,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     return id;
   },
   openWorkflow: (id) => set({ activeWorkflow: id, workspaceView: "flow" }),
+  openPrimers: (key) => set({ selectedPrimer: key, workspaceView: "primers" }),
   removeWorkflow: (id) =>
     set((s) => ({
       workflows: s.workflows.filter((w) => w.id !== id),
@@ -565,28 +906,21 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     })),
   renameWorkflow: (id, name) =>
     set((s) => ({ workflows: s.workflows.map((w) => (w.id === id ? { ...w, name } : w)) })),
+  setWorkflowOutputs: (id, outputs) =>
+    set((s) => ({ workflows: s.workflows.map((w) => (w.id === id ? { ...w, outputs } : w)) })),
   setProtocol: (protocol) =>
     set((s) => ({ workflows: s.workflows.map((w) => (w.id === s.activeWorkflow ? { ...w, protocol } : w)) })),
 
-  setSeqFontSize: (seqFontSize) => {
-    try {
-      localStorage.setItem(FONT_SIZE_KEY, String(seqFontSize));
-    } catch {
-      // Not remembered; still applies now.
-    }
-    set({ seqFontSize });
-  },
-  stepTextSize: (direction) => {
-    const sizes = FONT_SIZES as readonly number[];
-    const i = Math.max(0, sizes.indexOf(get().seqFontSize));
-    const next = sizes[Math.min(sizes.length - 1, Math.max(0, i + direction))];
-    if (next !== get().seqFontSize) get().setSeqFontSize(next);
-  },
   showNotice: (text) => set((s) => ({ notice: { text, id: (s.notice?.id ?? 0) + 1 } })),
   setError: (error) => set({ error }),
 }));
 
 /** The store of the sequence in the active pane, if any. */
+export function activeDocId(): number | null {
+  const { panes, activePane } = useWorkspace.getState();
+  return panes[activePane] ?? null;
+}
+
 export function activeDocStore(): DocStore | null {
   const { docs, panes, activePane } = useWorkspace.getState();
   const id = panes[activePane];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutsOf, digest, digestProblem, endOfCut, endText, enzymeChoices, findEnzyme } from "./digest";
+import { cutsOf, digest, digestProblem, endOfCut, endText, enzymeChoices, findEnzyme, strandEnds } from "./digest";
 import { reverseComplement } from "./seq";
 import type { Feature, SeqRecord, Topology } from "../types";
 
@@ -107,7 +107,7 @@ describe("digesting", () => {
     expect(ends).toEqual(["BamHI/EcoRI", "EcoRI/BamHI"].sort());
   });
 
-  it("carries the features into the fragment that holds them, marking what was cut", () => {
+  it("carries the features into the fragment that holds them, dropping what was cut", () => {
     const seq = pad(100) + "GAATTC" + pad(500) + "GAATTC" + pad(200);
     const whole = feature(300, 400, "inside");
     const across = feature(90, 150, "across");
@@ -116,9 +116,7 @@ describe("digesting", () => {
     const inside = big.record.features.find((f) => f.label === "inside")!;
     expect(inside.location.spans[0]).toMatchObject({ start: 300 - 101, end: 400 - 101, partialStart: false, partialEnd: false });
     const cutThrough = fragments.flatMap((f) => f.record.features).filter((f) => f.label === "across");
-    expect(cutThrough).toHaveLength(2); // one piece in each fragment
-    expect(cutThrough.some((f) => f.location.spans[0].partialStart)).toBe(true);
-    expect(cutThrough.some((f) => f.location.spans[0].partialEnd)).toBe(true);
+    expect(cutThrough).toHaveLength(0); // disrupted, so neither fragment keeps it
   });
 
   it("names a fragment after where it came from and the enzymes that cut it", () => {
@@ -160,5 +158,25 @@ describe("digesting", () => {
       expect(f.sequence).toMatch(/^[ACGT]+$/);
       expect(reverseComplement(reverseComplement(f.sequence))).toBe(f.sequence);
     }
+  });
+});
+
+describe("sticky ends as drawn", () => {
+  it("leaves the bottom strand short at a 5′ end and long at a 3′ end", () => {
+    const filler = "ACGTTGCA".repeat(10);
+    const seq = filler + "GAATTC" + filler + "CTGCAG" + filler;
+    const [, middle] = digest(record(seq, "linear"), [enzyme("EcoRI"), enzyme("PstI")]).sort((a, b) => a.start - b.start);
+    // EcoRI on the left: AATT single on the top strand, so the bottom is 4 short.
+    // PstI on the right: TGCA single on the top strand, so the bottom is 4 short there too.
+    expect(strandEnds(middle.record)).toEqual({ leftMissing: 4, rightMissing: 4, leftExtra: "", rightExtra: "" });
+    const [first, , last] = digest(record(seq, "linear"), [enzyme("EcoRI"), enzyme("PstI")]).sort((a, b) => a.start - b.start);
+    // The EcoRI end on the right of the first piece: the bottom runs on with TTAA.
+    expect(strandEnds(first.record)).toMatchObject({ rightExtra: "TTAA", rightMissing: 0 });
+    // The PstI end on the left of the last piece: the bottom runs on with ACGT.
+    expect(strandEnds(last.record)).toMatchObject({ leftExtra: "ACGT", leftMissing: 0 });
+  });
+
+  it("draws plain sequences and circles unchanged", () => {
+    expect(strandEnds(record("ACGT", "linear"))).toEqual({ leftMissing: 0, rightMissing: 0, leftExtra: "", rightExtra: "" });
   });
 });

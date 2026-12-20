@@ -1,87 +1,41 @@
 import { describe, expect, it } from "vitest";
-import { PROTOCOL_FORMAT, protocolData, protocolFileName, protocolJson } from "./protocolFile";
-import { addStep, newStep, runProtocol, setStep, EMPTY_PROTOCOL, type Catalogue, type Protocol } from "./protocol";
+import { addStep, newStep, runProtocol, type Catalogue, type Protocol } from "./protocol";
+import { parseProtocolFile, protocolJson } from "./protocolFile";
 import type { SeqRecord } from "../types";
 
-const bases = (n: number) => "ACGTTGCA".repeat(Math.ceil(n / 8)).slice(0, n);
-const SEQUENCE = bases(100) + "GAATTC" + bases(400) + "GGATCC" + bases(150);
-const record: SeqRecord = {
-  name: "pTest",
+const record = {
+  name: "tmpl",
   definition: null,
   accession: null,
-  molecule: "DNA",
+  molecule: null,
   topology: "circular",
-  sequence: SEQUENCE,
+  sequence: "ACGTTGCA".repeat(20),
   features: [],
   primers: [],
-};
-const catalogue: Catalogue = { sequences: [{ id: "doc-1", name: "pTest", record }], primers: [], enzymeSet: "commercial" };
-const WHEN = "2026-12-16T10:24:00";
+} as unknown as SeqRecord;
 
-function design(enzymes = ["EcoRI", "BamHI"]): Protocol {
-  let p = EMPTY_PROTOCOL;
-  const source = newStep("source");
-  p = setStep(addStep(p, source), source.id, { source: "doc-1" });
-  const cut = newStep("digest", [source.id]);
-  return setStep(addStep(p, cut), cut.id, { enzymes, pick: 2 });
-}
+const catalogue: Catalogue = { sequences: [{ id: "1", name: "tmpl", record }], primers: [], enzymeSet: "commercial" };
 
-const data = (p: Protocol) => protocolData(p, runProtocol(p, catalogue), catalogue, { title: "Test plan", created: WHEN });
-
-describe("a design as data", () => {
-  it("says what it is, and what the design is called", () => {
-    const file = data(design());
-    expect(file.format).toBe(PROTOCOL_FORMAT);
-    expect(file.version).toBe(1);
-    expect(file.title).toBe("Test plan");
-    expect(file.created).toBe(WHEN);
-    expect(file.summary).toContain("Runs through:");
+describe("workflow file", () => {
+  it("round-trips the design and keeps new step ids clear of loaded ones", () => {
+    const a = newStep("source");
+    a.source = "1";
+    const d = newStep("digest", [a.id]);
+    d.enzymes = ["EcoRI"];
+    d.pick = 2;
+    const protocol: Protocol = addStep(addStep({ steps: [] }, a), d);
+    const text = protocolJson(protocol, runProtocol(protocol, catalogue), catalogue, { title: "T" });
+    const loaded = parseProtocolFile(text);
+    expect(loaded.title).toBe("T");
+    expect(loaded.protocol.steps.map((s) => [s.id, s.kind, s.inputs, s.enzymes, s.pick])).toEqual([
+      [a.id, "source", [], undefined, undefined],
+      [d.id, "digest", [a.id], ["EcoRI"], 2],
+    ]);
+    expect(loaded.sources[a.id].record?.sequence).toBe(record.sequence);
+    expect(newStep("pcr").id).not.toBe(a.id);
   });
-
-  it("keeps every choice the step was given, so the design can be built again", () => {
-    const [source, cut] = data(design()).steps;
-    expect(source).toMatchObject({ number: 1, kind: "source", inputs: [], sequence: "pTest" });
-    expect(cut).toMatchObject({
-      number: 2,
-      kind: "digest",
-      label: "Digest",
-      inputs: [source.id],
-      enzymes: ["EcoRI", "BamHI"],
-      pick: 2,
-    });
-  });
-
-  it("records what each step made, and what it chose between", () => {
-    const [, cut] = data(design()).steps;
-    expect(cut.gives).toEqual({ name: "pTest_BamHI_EcoRI_cut", length: 256, topology: "linear" });
-    expect(cut.choices).toEqual(["406 bp · EcoRI / BamHI", "256 bp · BamHI / EcoRI"]);
-    expect(cut.error).toBeNull();
-  });
-
-  it("carries the sequence of what the design ends with, and nothing in between", () => {
-    const file = data(design());
-    expect(file.makes).toHaveLength(1);
-    expect(file.makes[0].sequence).toHaveLength(256);
-    // The plasmid that went in is named, not copied.
-    expect(JSON.stringify(file.steps)).not.toContain(SEQUENCE.slice(0, 60));
-  });
-
-  it("says plainly what failed", () => {
-    const file = data(design(["EcoRI"]));
-    expect(file.failed).toHaveLength(1);
-    expect(file.failed[0]).toContain("2. Digest: EcoRI cuts pTest only once");
-    expect(file.steps[1].gives).toBeNull();
-    expect(file.makes).toEqual([]);
-  });
-
-  it("writes itself as JSON that can be read as it is", () => {
-    const text = protocolJson(design(), runProtocol(design(), catalogue), catalogue, { title: "Test plan" });
-    expect(text.endsWith("}\n")).toBe(true);
-    expect(text.split("\n")[1]).toBe('  "format": "opengene.protocol",');
-    expect(JSON.parse(text).steps).toHaveLength(2);
-  });
-
-  it("takes its file name from the title", () => {
-    expect(protocolFileName("Coa4 into pTest")).toBe("Coa4_into_pTest.json");
+  it("rejects other files", () => {
+    expect(() => parseProtocolFile("{}")).toThrow(/not an OpenGene/);
+    expect(() => parseProtocolFile("nope")).toThrow(/valid JSON/);
   });
 });

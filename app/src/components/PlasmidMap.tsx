@@ -15,6 +15,7 @@ import {
 } from "../lib/circularLayout";
 import {
   featureArcs,
+  featureGaps,
   featureColor,
   formatBp,
   isDirectional,
@@ -51,6 +52,8 @@ interface DrawnFeature {
   lane: number;
   radius: number;
   arcs: { a0: number; a1: number; head: "none" | "start" | "end" }[];
+  /** Gaps between the pieces, drawn as a thin line along the ring. */
+  gaps: { a0: number; a1: number }[];
   /** Middle of the whole feature, for its label. */
   midAngle: number;
   insideLabel: boolean;
@@ -68,6 +71,7 @@ export function PlasmidMap() {
   const measureInside = useTextWidth(INSIDE_FONT);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const lastPrimerClick = useRef<{ index: number; at: number } | null>(null);
+  const lastFeatureClick = useRef<{ index: number; at: number } | null>(null);
 
   const record = doc.record;
   const seqLen = record.sequence.length;
@@ -121,6 +125,7 @@ export function PlasmidMap() {
         lane,
         radius: r,
         arcs,
+        gaps: featureGaps(f.feature, seqLen).map((g) => ({ a0: angleOf(g.start, seqLen), a1: angleOf(g.end, seqLen) })),
         midAngle: (a0 + a1) / 2,
         insideLabel: arcs.length === 1 && measureInside(f.feature.label) + 10 < room,
       };
@@ -225,8 +230,16 @@ export function PlasmidMap() {
       // Clicking an enzyme selects its recognition site.
       const site = sites[d.site];
       select({ start: site.start, end: site.end > seqLen ? site.end - seqLen : site.end });
-    } else if (d.feature != null) selectFeature(d.feature);
-    else select(null);
+    } else if (d.feature != null) {
+      // A second click on the same feature opens it for editing (see the primer note above).
+      const now = Date.now();
+      const again = lastFeatureClick.current;
+      lastFeatureClick.current = { index: d.feature, at: now };
+      if (again && again.index === d.feature && now - again.at < 500) {
+        lastFeatureClick.current = null;
+        store.getState().openFeatureDialog({ mode: "edit", index: d.feature });
+      } else selectFeature(d.feature);
+    } else select(null);
   };
 
   if (seqLen === 0) return <div className="empty-note">This record has no sequence to draw.</div>;
@@ -394,6 +407,21 @@ export function PlasmidMap() {
                 onPointerEnter={() => !drag.current && hover(d.index)}
                 onPointerLeave={() => !drag.current && hover(null)}
               >
+                {d.gaps.map((gap, i) => {
+                  const p0 = polar(cx, cy, d.radius, gap.a0);
+                  const p1 = polar(cx, cy, d.radius, gap.a1);
+                  const large = gap.a1 - gap.a0 > Math.PI ? 1 : 0;
+                  return (
+                    <path
+                      key={`gap-${i}`}
+                      className="map-feature-gap"
+                      d={`M ${p0.x} ${p0.y} A ${d.radius} ${d.radius} 0 ${large} 1 ${p1.x} ${p1.y}`}
+                      fill="none"
+                      stroke={fill}
+                      strokeWidth={1.5}
+                    />
+                  );
+                })}
                 {d.arcs.map((arc, i) => (
                   <path
                     key={i}

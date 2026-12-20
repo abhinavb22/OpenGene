@@ -38,7 +38,7 @@ export interface Interval {
   end: number;
 }
 
-function overlapsOnCircle(a: Interval, b: Interval, seqLen: number, pad: number): boolean {
+export function overlapsOnCircle(a: Interval, b: Interval, seqLen: number, pad: number): boolean {
   for (const shift of [-seqLen, 0, seqLen]) {
     if (a.start < b.end + shift + pad && b.start + shift < a.end + pad) return true;
   }

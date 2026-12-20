@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildFeature, makeLocation, rangeError, rangeLength } from "./featureEdit";
+import { buildFeature, locationSegments, makeLocation, orderSegments, rangeError, rangeLength, segmentsError, segmentsLength } from "./featureEdit";
 import { featureSelection } from "./seq";
 
 describe("makeLocation", () => {
@@ -39,7 +39,7 @@ describe("ranges", () => {
 });
 
 describe("buildFeature", () => {
-  const draft = { name: " My CDS ", kind: "CDS", start: 1817, end: 2077, strand: "forward" as const, color: "#ff0000", showTranslation: true };
+  const draft = { name: " My CDS ", kind: "CDS", segments: [{ start: 1817, end: 2077 }], strand: "forward" as const, color: "#ff0000", showTranslation: true };
 
   it("makes a labelled feature that selects its own range", () => {
     const f = buildFeature(draft, 6463);
@@ -62,5 +62,38 @@ describe("buildFeature", () => {
       { key: "label", value: "Renamed" },
       { key: "note", value: "keep me" },
     ]);
+  });
+
+  it("joins several segments, listed lowest first, in 5'→3' order", () => {
+    const segments = [{ start: 500, end: 600 }, { start: 100, end: 200 }];
+    const fwd = buildFeature({ ...draft, segments }, 6463, undefined, "linear");
+    expect(fwd.location.raw).toBe("join(100..200,500..600)");
+    expect(fwd.location.spans.map((s) => [s.start, s.end])).toEqual([[99, 200], [499, 600]]);
+    const rev = buildFeature({ ...draft, segments, strand: "reverse" }, 6463, undefined, "linear");
+    expect(rev.location.raw).toBe("complement(join(100..200,500..600))");
+    expect(rev.location.spans.map((s) => [s.start, s.end])).toEqual([[499, 600], [99, 200]]);
+    expect(locationSegments(rev.location, "reverse", 6463)).toEqual([{ start: 100, end: 200 }, { start: 500, end: 600 }]);
+  });
+});
+
+describe("segments", () => {
+  const draft = { name: "x", kind: "exon", segments: [], strand: "forward" as const, color: "#000", showTranslation: false };
+  it("keeps the first segment first on a circle, so a feature can cross the origin", () => {
+    const segs = [{ start: 6000, end: 6100 }, { start: 100, end: 200 }, { start: 6300, end: 50 }];
+    expect(orderSegments(segs, "circular")).toEqual([segs[0], segs[2], segs[1]]);
+    expect(orderSegments(segs.slice(0, 2), "linear")).toEqual([segs[1], segs[0]]);
+  });
+
+  it("reads a wrapped piece back as one segment", () => {
+    const loc = buildFeature({ ...draft, segments: [{ start: 6000, end: 6100 }, { start: 6400, end: 50 }] }, 6463).location;
+    expect(loc.raw).toBe("join(6000..6100,6400..6463,1..50)");
+    expect(locationSegments(loc, "forward", 6463)).toEqual([{ start: 6000, end: 6100 }, { start: 6400, end: 50 }]);
+  });
+
+  it("rejects overlaps and reports which segment is wrong", () => {
+    expect(segmentsError([{ start: 1, end: 10 }, { start: 10, end: 20 }], 100, "linear")).toMatch(/overlap/);
+    expect(segmentsError([{ start: 1, end: 10 }, { start: 11, end: 200 }], 100, "linear")).toMatch(/^Segment 2: .*only 100/);
+    expect(segmentsError([{ start: 1, end: 10 }, { start: 11, end: 20 }], 100, "linear")).toBeNull();
+    expect(segmentsLength([{ start: 1, end: 10 }, { start: 95, end: 5 }], 100)).toBe(21);
   });
 });

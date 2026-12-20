@@ -1,15 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { saveProtocol } from "../api";
+import { runWorkflow, saveProtocol } from "../api";
 import { enzymeChoices } from "../lib/digest";
 import { formatBp } from "../lib/seq";
 import {
   addStep,
+  chartLayout,
   connect,
   disconnect,
-  levels,
   maxInputs,
   newStep,
+  reserveStepIds,
   removeStep,
   runProtocol,
   runSummary,
@@ -19,6 +20,7 @@ import {
   type Catalogue,
   type Protocol,
   type ProtocolRun,
+  type Placement,
   type Step,
   type StepKind,
   type StepResult,
@@ -27,13 +29,6 @@ import { activeProtocol, useWorkspace } from "../store";
 import type { Primer, SeqRecord } from "../types";
 
 /** Where a card sits, measured after it is drawn, so the joins can be drawn between them. */
-interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 /**
  * A workflow: a cloning design as steps that feed one another. Every change
  * runs the whole thing again, so the design is checked as it is built rather
@@ -48,6 +43,7 @@ export function ProtocolView() {
   const ids = useWorkspace(useShallow((s) => s.docs.map((d) => d.id)));
   const records = useWorkspace(useShallow((s) => s.docs.map((d) => d.store.getState().doc.record)));
   const enzymeSet = useWorkspace((s) => s.docs[0]?.store.getState().enzymeSet ?? "commercial");
+  const workflowId = useWorkspace((s) => s.activeWorkflow);
   const [selected, setSelected] = useState<string | null>(null);
 
   const catalogue: Catalogue = useMemo(() => {
@@ -66,45 +62,32 @@ export function ProtocolView() {
 
   const run: ProtocolRun = useMemo(() => runProtocol(protocol, catalogue), [protocol, catalogue]);
 
-  // Steps sit in columns: a step one column right of whatever feeds it.
-  const columns = useMemo(() => {
-    const depth = levels(protocol);
-    const out: Step[][] = [];
-    for (const step of protocol.steps) {
-      const column = depth.get(step.id) ?? 0;
-      (out[column] ??= []).push(step);
-    }
-    return out.map((c) => c ?? []);
-  }, [protocol]);
+  // Steps run top to bottom, each under whatever feeds it.
+  const layout = useMemo(() => chartLayout(protocol), [protocol]);
 
-  // Cards and their + buttons are laid out by the browser; the joins are
-  // drawn from where they land. Each is held under a key — "card:ID" or
-  // "plus:ID" — and measured against the chart itself.
+  // Each step's card and the + under it are measured for their height, which
+  // sets how tall its row is; where they go is worked out here, not by the
+  // browser, so the joins can be drawn from the same numbers.
   const flow = useRef<HTMLDivElement>(null);
   const spots = useRef(new Map<string, HTMLElement>());
-  const [boxes, setBoxes] = useState<Record<string, Box>>({});
-  const hold = (key: string) => (element: HTMLElement | null) => {
-    if (element) spots.current.set(key, element);
-    else spots.current.delete(key);
+  const [heights, setHeights] = useState<Record<string, number>>({});
+  const hold = (id: string) => (element: HTMLElement | null) => {
+    if (element) spots.current.set(id, element);
+    else spots.current.delete(id);
   };
   useLayoutEffect(() => {
-    const parent = flow.current;
-    if (!parent) return;
     const measure = () => {
-      const base = parent.getBoundingClientRect();
-      const next: Record<string, Box> = {};
-      for (const [key, element] of spots.current) {
-        const box = element.getBoundingClientRect();
-        next[key] = { x: box.left - base.left, y: box.top - base.top, width: box.width, height: box.height };
-      }
-      setBoxes((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
+      const next: Record<string, number> = {};
+      for (const [id, element] of spots.current) next[id] = element.offsetHeight;
+      setHeights((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
     };
     measure();
     const watch = new ResizeObserver(measure);
-    watch.observe(parent);
     for (const element of spots.current.values()) watch.observe(element);
     return () => watch.disconnect();
   }, [protocol, run]);
+
+  const chart = useMemo(() => placeChart(protocol, layout, heights), [protocol, layout, heights]);
 
   /** What to call a step elsewhere on the chart: its kind, and what it made. */
   const nameOf = (id: string): string => {
@@ -120,6 +103,9 @@ export function ProtocolView() {
   };
 
   const add = (kind: StepKind, from: string | null) => {
+    // A workflow loaded with a workspace brings its own step ids; the counter
+    // must clear them, or the new step shares an id and reads as a loop.
+    reserveStepIds(protocol);
     const step = newStep(kind, from && kind !== "source" ? [from] : []);
     setProtocol(addStep(protocol, step));
     setSelected(step.id);
@@ -141,6 +127,14 @@ export function ProtocolView() {
         </span>
         {protocol.steps.length > 0 && (
           <>
+            <button
+              className="button"
+              disabled={workflowId === null || run.cyclic}
+              onClick={() => workflowId !== null && runWorkflow(workflowId, protocol, run)}
+              title="Run every step from start to end and add what each makes to the sequences list"
+            >
+              Run workflow
+            </button>
             <button
               className="link-button"
               onClick={() => void saveProtocol(protocol, run, catalogue, title)}
@@ -166,47 +160,44 @@ export function ProtocolView() {
         </div>
       ) : (
         <div className="protocol-canvas">
-          <div className="protocol-flow" ref={flow}>
-            <Joins protocol={protocol} boxes={boxes} />
-            {columns.map((column, i) => (
-              <div className="protocol-column" key={i}>
-                {column.map((step) => (
-                  <div className="protocol-node" key={step.id}>
-                  <StepCard
-                    step={step}
-                    result={run.results[step.id]}
-                    incoming={step.inputs.length === 1 ? (run.results[step.inputs[0]]?.record ?? null) : null}
-                    protocol={protocol}
-                    catalogue={catalogue}
-                    selected={selected === step.id}
-                    nameOf={nameOf}
-                    onSelect={() => setSelected(step.id)}
-                    onChange={(patch) => setProtocol(setStep(protocol, step.id, patch))}
-                    onRemove={() => {
-                      setProtocol(removeStep(protocol, step.id));
-                      if (selected === step.id) setSelected(null);
-                    }}
-                    onConnect={(from) => setProtocol(connect(protocol, from, step.id))}
-                    onDisconnect={(from) => setProtocol(disconnect(protocol, from, step.id))}
-                    hold={hold(`card:${step.id}`)}
+          <div className="protocol-flow" ref={flow} style={{ width: chart.width, height: chart.height }}>
+            <Joins paths={chart.joins} />
+            {protocol.steps.map((step) => (
+              <div
+                className="protocol-node"
+                key={step.id}
+                ref={hold(step.id)}
+                style={{ left: chart.at[step.id]?.x ?? 0, top: chart.at[step.id]?.y ?? 0 }}
+              >
+                <StepCard
+                  step={step}
+                  result={run.results[step.id]}
+                  incoming={step.inputs.length === 1 ? (run.results[step.inputs[0]]?.record ?? null) : null}
+                  protocol={protocol}
+                  catalogue={catalogue}
+                  selected={selected === step.id}
+                  nameOf={nameOf}
+                  onSelect={() => setSelected(step.id)}
+                  onChange={(patch) => setProtocol(setStep(protocol, step.id, patch))}
+                  onRemove={() => {
+                    setProtocol(removeStep(protocol, step.id));
+                    if (selected === step.id) setSelected(null);
+                  }}
+                  onConnect={(from) => setProtocol(connect(protocol, from, step.id))}
+                  onDisconnect={(from) => setProtocol(disconnect(protocol, from, step.id))}
+                />
+                <div className="protocol-tail">
+                  <AddButton
+                    label={`Add a step after ${nameOf(step.id)}`}
+                    kinds={AFTER}
+                    onPick={(kind) => add(kind, step.id)}
                   />
-                    <div className="protocol-tail">
-                      <AddButton
-                        label={`Add a step after ${nameOf(step.id)}`}
-                        kinds={AFTER}
-                        onPick={(kind) => add(kind, step.id)}
-                        hold={hold(`plus:${step.id}`)}
-                      />
-                    </div>
-                  </div>
-                ))}
-                {i === 0 && (
-                  <div className="protocol-start">
-                    <AddButton label="Add a sequence" kinds={["source"]} onPick={(kind) => add(kind, null)} />
-                  </div>
-                )}
+                </div>
               </div>
             ))}
+            <div className="protocol-start" style={{ left: chart.start.x, top: chart.start.y }}>
+              <AddButton label="Add a sequence" kinds={["source"]} onPick={(kind) => add(kind, null)} />
+            </div>
           </div>
         </div>
       )}
@@ -281,24 +272,88 @@ function AddButton({
   );
 }
 
-/** The lines from each step to the ones it feeds. */
-function Joins({ protocol, boxes }: { protocol: Protocol; boxes: Record<string, Box> }) {
-  const paths: { key: string; d: string }[] = [];
+// The chart's measurements, in pixels. A card is CARD wide; a column is a
+// card and the gap beside it; rows are as tall as their tallest card and its
+// +, with ROW_GAP between them for the joins to turn in.
+const CARD = 236;
+const SLOT = CARD + 44;
+const ROW_GAP = 34;
+const PAD = 24;
+const GUESS = 160;
+
+interface Chart {
+  at: Record<string, { x: number; y: number }>;
+  joins: { key: string; d: string }[];
+  start: { x: number; y: number };
+  width: number;
+  height: number;
+}
+
+/** Turns rows and columns into pixels, and draws a join for every input. */
+function placeChart(protocol: Protocol, layout: Map<string, Placement>, heights: Record<string, number>): Chart {
+  const rowHeight: number[] = [];
   for (const step of protocol.steps) {
-    const to = boxes[`card:${step.id}`];
+    const r = layout.get(step.id)?.row ?? 0;
+    rowHeight[r] = Math.max(rowHeight[r] ?? 0, heights[step.id] ?? GUESS);
+  }
+  const rowTop: number[] = [];
+  let y = PAD;
+  for (let r = 0; r < rowHeight.length; r++) {
+    rowTop[r] = y;
+    y += (rowHeight[r] ?? 0) + ROW_GAP;
+  }
+
+  const at: Chart["at"] = {};
+  let widest = 0;
+  let firstRowEnd = -1;
+  for (const step of protocol.steps) {
+    const place = layout.get(step.id) ?? { row: 0, col: 0 };
+    at[step.id] = { x: PAD + place.col * SLOT, y: rowTop[place.row] };
+    widest = Math.max(widest, place.col);
+    if (place.row === 0) firstRowEnd = Math.max(firstRowEnd, place.col);
+  }
+
+  // From the foot of a step's + straight down, across once just above the
+  // step it feeds, and down into the middle of its top edge. A ligation's
+  // inputs share the one crossing, so they read as joining.
+  const joins: Chart["joins"] = [];
+  for (const step of protocol.steps) {
+    const to = at[step.id];
     if (!to) continue;
     for (const input of step.inputs) {
-      const from = boxes[`card:${input}`];
-      if (!from) continue;
-      const hub = boxes[`plus:${input}`];
-      const x1 = hub ? hub.x + hub.width : from.x + from.width;
-      const y1 = hub ? hub.y + hub.height / 2 : from.y + Math.min(28, from.height / 2);
-      const x2 = to.x;
-      const y2 = to.y + Math.min(28, to.height / 2);
-      const bend = Math.max(18, (x2 - x1) / 2);
-      paths.push({ key: `${input}->${step.id}`, d: `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}` });
+      const from = at[input];
+      if (!from || input === step.id) continue;
+      const x1 = from.x + CARD / 2;
+      const y1 = from.y + (heights[input] ?? GUESS);
+      const x2 = to.x + CARD / 2;
+      const y2 = to.y;
+      const turn = y2 - ROW_GAP / 2;
+      let d: string;
+      if (Math.abs(x2 - x1) < 1) d = `M${x1},${y1} V${y2}`;
+      else {
+        const r = Math.min(8, Math.abs(x2 - x1) / 2, ROW_GAP / 2);
+        const sx = Math.sign(x2 - x1);
+        d =
+          `M${x1},${y1} V${turn - r} Q${x1},${turn} ${x1 + sx * r},${turn}` +
+          ` H${x2 - sx * r} Q${x2},${turn} ${x2},${turn + r} V${y2}`;
+      }
+      joins.push({ key: `${input}->${step.id}`, d });
     }
   }
+
+  const startCol = firstRowEnd + 1;
+  const start = { x: PAD + startCol * SLOT, y: PAD };
+  return {
+    at,
+    joins,
+    start,
+    width: PAD * 2 + Math.max(widest, startCol) * SLOT + CARD,
+    height: y + PAD,
+  };
+}
+
+/** The lines from each step to the ones it feeds. */
+function Joins({ paths }: { paths: { key: string; d: string }[] }) {
   return (
     <svg className="protocol-joins" aria-hidden="true">
       {paths.map((p) => (
@@ -322,7 +377,7 @@ interface CardProps {
   onRemove: () => void;
   onConnect: (from: string) => void;
   onDisconnect: (from: string) => void;
-  hold: (element: HTMLDivElement | null) => void;
+  hold?: (element: HTMLDivElement | null) => void;
 }
 
 function StepCard(p: CardProps) {

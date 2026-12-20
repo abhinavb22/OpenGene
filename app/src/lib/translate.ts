@@ -84,3 +84,49 @@ export function translateFeature(feature: Feature, sequence: string): Codon[] {
   }
   return codons;
 }
+
+/**
+ * The codons a translation reads on into past its own end, in the same frame
+ * and direction, up to and including the next stop codon. Empty when it
+ * already ends on a stop. A linear sequence stops at its end; a circular one
+ * reads through the origin, but never more than once round.
+ */
+export function translateOnward(codons: Codon[], sequence: string, circular: boolean): Codon[] {
+  const last = codons[codons.length - 1];
+  if (!last || last.aa === "*") return [];
+  const n = sequence.length;
+  const step = last.reverse ? -1 : 1;
+  let p = last.positions[2];
+  const onward: Codon[] = [];
+  for (let read = 0; read + 3 <= n; read += 3) {
+    const positions: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      p += step;
+      if (p < 0 || p >= n) {
+        if (!circular) return onward;
+        p = (p + n) % n;
+      }
+      positions.push(p);
+    }
+    const bases = positions.map((q) => sequence[q]).join("");
+    const aa = translateCodon(last.reverse ? complement(bases) : bases);
+    onward.push({ aa, positions: positions as [number, number, number], reverse: last.reverse });
+    if (aa === "*") break;
+  }
+  return onward;
+}
+
+/**
+ * A stand-in feature covering the bases of `codons`, so the sequence view can
+ * give a translation's onward reading a lane of its own. Never stored.
+ */
+export function onwardFeature(codons: Codon[], of: Feature): Feature {
+  const sorted = [...new Set(codons.flatMap((c) => c.positions))].sort((a, b) => a - b);
+  const spans: Feature["location"]["spans"] = [];
+  for (const p of sorted) {
+    const span = spans[spans.length - 1];
+    if (span && span.end === p) span.end = p + 1;
+    else spans.push({ start: p, end: p + 1, strand: of.strand, partialStart: false, partialEnd: false });
+  }
+  return { kind: "misc_feature", label: `(in frame with ${of.label})`, strand: of.strand, qualifiers: [], location: { spans, raw: "" } };
+}

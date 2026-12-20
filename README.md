@@ -535,3 +535,55 @@ Melting temperatures, when NEB is the chosen calculator, come from New England B
 | Esc | Clear the selection |
 
 On Windows and Linux use Ctrl instead of ⌘.
+
+- Opens SnapGene `.dna` files (sequence, topology, features, primers with their full sequences, notes). The reader is ported from Biopython's SnapGeneIO, the parser OpenCloning uses.
+
+### Editing the sequence
+
+- A **Locked** toggle sits left of **Both strands** in the sequence view; every sequence opens locked.
+- Unlocked, type bases (IUPAC letters) at the cursor, paste with ⌘V, and delete with Backspace / Delete. Typed and pasted bases go into the top strand ("Added to top strand").
+- Right-click a position → **Add to bottom strand…** opens a box for bases read 5′→3′ on the bottom strand (antiparallel); the top strand gets their reverse complement.
+- Features around an edit grow or shrink with it; primers and traces whose site an edit cuts into are removed, with a notice.
+- ⌘Z / ⌘⇧Z undo and redo sequence edits; a run of typing is one step. Feature, primer and whole-sequence changes (reverse complement, origin) start the undo history afresh. In text fields ⌘Z is the field's own undo.
+- Bases typed, pasted or added since opening are drawn in a pastel salmon. This is not saved, so it is gone when the file is reopened.
+- Settings → Editing → **Add a feature for every insertion** (on by default): each insertion gets an `Insertion-N` feature (bottom-strand insertions are reverse features). Typed bases start one at the first base and extend it until the cursor moves.
+
+- Double-click a feature (sequence view or map) to edit it in the feature dialog; adding, editing or deleting a feature can be undone with ⌘Z.
+- A shown CDS translation reads on in frame past the feature to the next stop codon (dashed "in frame with" line); CDS proteins are drawn above the bar with a codon ruler, numbered every 5.
+
+- **Align Sequencing Result** (Features menu, Cmd/Ctrl+Shift+A): pick a result file (.ab1, FASTA, FASTQ, GenBank, .dna) and each record opens in its own window, aligned to the active sequence Serial Cloner style — sequence on top, read below, `|` match, `#` mismatch, `-` on the side with a gap. Reads up to 1,000 bases use the built-in banded Smith–Waterman; longer ones (Nanopore) use minimap2, compiled in. FASTQ files are now readable too.
+
+- **Features in segments.** The Add/Edit Feature dialog lists a feature as one or more segments (start, end, size), with a to-scale preview. Add Segment for exons around an intron, Merge Segments to make one range again. Segments may not overlap; on a circle one may cross the origin. Saved as `join(...)` / `complement(join(...))`. The map, overview and sequence view join the pieces with a thin line across each gap.
+
+- Reads tab has its own text size (⌘+ / ⌘− and the toolbar slider act on it while Reads is showing), kept apart from the sequence view and remembered between launches.
+
+## Linked sequencing reads
+
+File → Add Sequencing Result… aligns a Sanger/Nanopore file to the sequence and asks for the file's name and date (its creation date by default, editable) before **linking** the reads. Linked reads are saved inside the GenBank file, so they survive Save and reopening:
+
+- Each read is one `misc_feature` marked `/opengene_type="seqres"`, with `/opengene_name`, `/opengene_date`, `/opengene_strand`, `/opengene_read` (the read's bases, as they came) and `/opengene_cigar` (`=` match, `X` mismatch, `I` extra bases in the read, `D` bases the read lacks, `S` unaligned ends). Other programs show it as an ordinary feature; OpenGene takes it out of the feature list and shows it only in the Sequencing tab.
+- The tab shows the latest read (on equal dates, the one covering most). A dropdown picks older ones, and **Manage linked reads…** lists them with coverage and an estimate of what each adds to the file, with delete.
+- Adding a read whose bases are already linked does nothing but say so.
+- Typing or deleting bases updates each read's CIGAR: an insertion becomes a gap in the read, a deletion becomes extra bases in the read, and the edited region stops counting as confirmed. Reverse complement and moving the origin carry reads along.
+- Editing a sequence that has linked reads asks first: **Save As**, **Ignore** (until the next save) or **Do not show again** (for this open document only; reopening asks again).
+- Code: `app/src/lib/reads.ts` (CIGAR logic, file format), `SequencingView.tsx`, `ManageReadsDialog.tsx`, `ReadsWarningDialog.tsx`.
+
+### Compact reads
+
+A linked read is stored **compact** by default: no `/opengene_read`, and `/opengene_cigar` spells out only what differs from the sequence, e.g. `5I{TTTTT}2500M1X{A>T}2M5D8M9I{GGATCCAAT}` (`M` match, `X` mismatch as sequence>read, `I` extra bases in the read, `D` sequence bases the read lacks; an `I` at either end is an unaligned end). The read is walked back out of the sequence on load; `/opengene_refcheck` is a checksum of the covered part of the sequence, and a read that no longer matches it is flagged (⚠). Older files with `/opengene_read` and `=` for matches still load and are saved the same way.
+
+- Settings → Sequencing reads: **Compact** (default) or **Full** for reads linked from now on. A read where compact would be larger is stored in full.
+- Manage linked reads shows how each read is stored and has **Compact reads info** (ⓘ) with a button to compact full reads (undoable, written on save). Reads never change form on their own.
+- The Sequencing tab has a collapsible **Differences** list (mismatches, insertions, deletions); clicking a row selects it on the sequence.
+
+## Find in sequence (⌘F)
+
+In the Sequence tab, ⌘F opens a search bar. It aligns the query to both strands (and across the origin of a circular sequence) and reports the best hits, so near misses are found too: up to 20% of the query may differ (mismatches or small gaps; queries under 10 bases match exactly only). Hits are shaded and the bases that differ are red. ↵ / ⇧↵ step through hits, Esc closes. "restrict to perfect match" keeps only hits with 100% cover and 100% identity. Logic is in `app/src/lib/search.ts`.
+
+## Saving and opening a workspace
+
+File → Save Workspace… (or Save… in the workspace panel) writes one self-contained `.json`: every sequence with its features, primers and linked reads, the primer library, and every workflow with its outputs. File → Open Workspace… (or Open…) reads it back into a workspace window, re-pointing workflows at the reopened sequences. The panel's Primers section lists each primer once, with the sequences it sits on.
+
+- Cut fragments show their sticky ends in the sequence view: the bottom strand stops short under a single-stranded top, and runs on past the top strand where it carries the overhang.
+
+- Workflow chart runs top to bottom as a tidy tree: each step sits under what feeds it, ligations centre under their parts, and joins are straight lines with one rounded turn.

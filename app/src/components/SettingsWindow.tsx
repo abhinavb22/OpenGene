@@ -46,6 +46,18 @@ export function SettingsWindow() {
           </p>
         </div>
         <div className="settings-box">
+          <h3>Editing</h3>
+          <Toggle
+            name="insertionFeatures"
+            label="Add a feature for every insertion"
+            note="Bases typed, pasted or added to the bottom strand get a feature named Insertion-1, Insertion-2, … Typed bases extend one feature until you move the cursor. Off, they are only shown in colour until the file is reopened."
+          />
+        </div>
+        <div className="settings-box">
+          <h3>Sequencing reads</h3>
+          <ReadStorageField />
+        </div>
+        <div className="settings-box">
           <h3>Cloning</h3>
           <Toggle
             name="saveSteps"
@@ -153,6 +165,29 @@ type Flag = {
 }[keyof AppSettings];
 
 /** One remembered yes/no setting. */
+/** How newly linked sequencing reads are written in the GenBank file. */
+function ReadStorageField() {
+  const value = useAppSettings((s) => s.readStorage);
+  const { setAppSettings } = useAppSettings.getState();
+  return (
+    <div className="settings-toggle">
+      <label className="toggle">
+        <input type="radio" name="readStorage" checked={value === "compact"} onChange={() => setAppSettings({ readStorage: "compact" })} />
+        Compact: only what differs from the sequence (a CIGAR)
+      </label>
+      <label className="toggle">
+        <input type="radio" name="readStorage" checked={value === "full"} onChange={() => setAppSettings({ readStorage: "full" })} />
+        Full: every base of the read
+      </label>
+      <p className="settings-note">
+        Compact keeps a read that matches the sequence to a few hundred bytes; full can double the file but other programs can
+        read the bases directly. This applies to reads linked from now on; ones already linked keep the form they have (change
+        them with Manage Alignments → Compact reads info). A read that would be larger compact is stored in full.
+      </p>
+    </div>
+  );
+}
+
 function Toggle({ name, label, note }: { name: Flag; label: string; note: string }) {
   const value = useAppSettings((s) => s[name]);
   const { setAppSettings } = useAppSettings.getState();

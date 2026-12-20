@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  TRACE_ROW,
   baseAt,
   chromatogram,
   oriented,
@@ -148,7 +149,7 @@ describe("wrapping a read into rows", () => {
     const placed = traceRowHeight(2, true);
     expect(placed).toBeGreaterThan(alone);
     // Two lanes of features, plus the row of sequence bases over the calls.
-    expect(placed - alone).toBe(2 * 15 + 16);
+    expect(placed - alone).toBe(2 * TRACE_ROW.featureLane + 16);
   });
 
   it("draws the rows on screen and one either side", () => {

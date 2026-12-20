@@ -11,6 +11,10 @@ export function StatusBar() {
   const orfFrames = useDoc((s) => s.orfFrames);
   const orfMinLength = useDoc((s) => s.orfMinLength);
   const view = useDoc((s) => s.view);
+  const locked = useDoc((s) => s.locked);
+  const showComplement = useDoc((s) => s.showComplement);
+  const toggleLocked = useDoc((s) => s.toggleLocked);
+  const toggleComplement = useDoc((s) => s.toggleComplement);
   if (!doc) return <footer className="statusbar" />;
 
   const { record } = doc;
@@ -43,6 +47,25 @@ export function StatusBar() {
       )}
       <span className="spacer" />
       <span className="selection-info">{selectionText}</span>
+      {view === "sequence" && (
+        <>
+          <label
+            className="toggle"
+            title={
+              locked
+                ? "Untick to type, paste or delete bases in the sequence"
+                : "Type, paste or delete bases at the cursor; right-click to add to the bottom strand"
+            }
+          >
+            <input type="checkbox" checked={locked} onChange={toggleLocked} />
+            Locked
+          </label>
+          <label className="toggle">
+            <input type="checkbox" checked={showComplement} onChange={toggleComplement} />
+            Both strands
+          </label>
+        </>
+      )}
     </footer>
   );
 }

@@ -92,7 +92,7 @@ impl Alignment {
     }
 }
 
-fn clean(text: &str) -> Vec<u8> {
+pub(crate) fn clean(text: &str) -> Vec<u8> {
     text.bytes()
         .filter(|b| b.is_ascii_alphabetic())
         .map(|b| b.to_ascii_uppercase())
@@ -117,7 +117,7 @@ fn complement(base: u8) -> u8 {
     }
 }
 
-fn revcomp(bases: &[u8]) -> Vec<u8> {
+pub(crate) fn revcomp(bases: &[u8]) -> Vec<u8> {
     bases.iter().rev().map(|b| complement(*b)).collect()
 }
 

@@ -6,18 +6,23 @@ import { connectAppSettings } from "./appSettings";
 import { DocContext, activeDocStore, useActiveDocStore, useWorkspace, type DocStore } from "./store";
 import { copyContent, runCopy } from "./copyCommands";
 import { Notice } from "./components/Notice";
+import { deleteKeyPressed, pasteText, typeKey } from "./editCommands";
 import { Toolbar } from "./components/Toolbar";
 import { Welcome } from "./components/Welcome";
 import { StatusBar } from "./components/StatusBar";
 import { Panes } from "./components/Panes";
+import { DocTabs } from "./components/DocTabs";
 import { WorkspacePanel } from "./components/WorkspacePanel";
 import { PcrDialog } from "./components/PcrDialog";
 import { DigestDialog } from "./components/DigestDialog";
 import { TraceDialog } from "./components/TraceDialog";
 import { ImportDialog } from "./components/ImportDialog";
 import { ProtocolView } from "./components/ProtocolView";
+import { PrimerBoxes } from "./components/PrimerBoxes";
 import { LigateDialog } from "./components/LigateDialog";
-import { chooseAndOpen, saveDoc } from "./api";
+import { chooseAndOpen, openWorkspace, saveDoc, saveWorkspace } from "./api";
+import { addSequencingResult } from "./alignResult";
+import { SequencingDialog } from "./components/SequencingDialog";
 import { originProblem } from "./lib/transform";
 import { formatBp } from "./lib/seq";
 
@@ -34,7 +39,10 @@ function stepTextSize(direction: 1 | -1) {
   const now = Date.now();
   if (lastStep.id === id && now - lastStep.at < 150) return;
   lastStep = { id, at: now };
-  useWorkspace.getState().stepTextSize(direction);
+  // The Reads tab has a text size of its own.
+  const doc = activeDocStore()?.getState();
+  if (doc?.view === "sequencing") doc.stepReadsTextSize(direction);
+  else doc?.stepTextSize(direction);
 }
 
 function runCommand(id: string) {
@@ -95,6 +103,12 @@ function runCommand(id: string) {
     case "import-sequence":
       useWorkspace.getState().openImportDialog(true);
       break;
+    case "save-workspace":
+      void saveWorkspace();
+      break;
+    case "open-workspace":
+      void openWorkspace();
+      break;
     case "workflow":
       if (windowKind !== "workspace") {
         useWorkspace.getState().showNotice("Workflows live in a workspace window (File → New Workspace).");
@@ -113,6 +127,11 @@ function runCommand(id: string) {
       if (!inDesktopApp) useWorkspace.getState().showNotice("Reading trace files needs the desktop app.");
       else useWorkspace.getState().openTraceDialog(true);
       break;
+    case "align-result":
+      if (!app?.doc.record.sequence.length) break;
+      if (!inDesktopApp) useWorkspace.getState().showNotice("Adding sequencing results needs the desktop app.");
+      else void addSequencingResult(app.doc.record);
+      break;
     case "reverse-complement":
       if (app?.doc.record.sequence.length) {
         app.reverseComplementDoc();
@@ -128,6 +147,18 @@ function runCommand(id: string) {
         app.setOriginAt(at!);
         useWorkspace.getState().showNotice(`${app.doc.record.name} now starts at ${formatBp(at! + 1)}`);
       }
+      break;
+    }
+    case "undo":
+    case "redo": {
+      if (isTyping()) {
+        document.execCommand(id);
+        break;
+      }
+      const state = app;
+      if (!state) break;
+      const done = id === "undo" ? state.undo() : state.redo();
+      if (!done) useWorkspace.getState().showNotice(id === "undo" ? "Nothing to undo." : "Nothing to redo.");
       break;
     }
     case "select-all":
@@ -243,6 +274,9 @@ export default function App() {
     // ⌘C / Ctrl+C (Edit → Copy Top Strand) copies the selected top-strand
     // bases. The menu item is the system Copy, so it still works in text fields.
     const onCopy = (e: ClipboardEvent) => {
+      // Text picked in an alignment is copied as it is, not the sequence's selection.
+      const picked = window.getSelection();
+      if (picked && !picked.isCollapsed && picked.anchorNode?.parentElement?.closest(".alignment-text")) return;
       const store = activeDocStore();
       if (!store || isTyping() || store.getState().featureDialog) return;
       const result = copyContent("top");
@@ -254,12 +288,22 @@ export default function App() {
     };
     // Keyboard shortcuts also work in a plain browser, where there is no menu bar.
     const onKey = (e: KeyboardEvent) => {
-      if (activeDocStore()?.getState().featureDialog) return; // the dialog handles its own keys
+      const docState = activeDocStore()?.getState();
+      if (docState?.featureDialog) return; // the dialog handles its own keys
       const mod = e.metaKey || e.ctrlKey;
+      // An unlocked sequence takes bases, Backspace and Delete at the caret.
+      const canEdit = !mod && !e.altKey && !isTyping() && !docState?.primerDialog && !docState?.bottomStrandDialog;
       if (e.key === "Escape") activeDocStore()?.getState().select(null);
+      else if (canEdit && (e.key === "Backspace" || e.key === "Delete") && deleteKeyPressed(e.key === "Delete")) {
+        /* handled */
+      } else if (canEdit && typeKey(e.key)) {
+        /* handled */
+      }
+      else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && docState?.view === "sequence") docState.openFind();
       else if (mod && e.key === "1") runCommand("view-map");
       else if (mod && e.key === "2") runCommand("view-sequence");
       else if (mod && e.key === "3") runCommand("view-trace");
+      else if (mod && e.key === "4" && activeDocStore()?.getState().doc.record.reads?.length) activeDocStore()?.getState().setView("sequencing");
       else if (mod && e.key === "o") runCommand("open");
       else if (mod && (e.key === "=" || e.key === "+")) runCommand("text-larger");
       else if (mod && e.key === "-") runCommand("text-smaller");
@@ -271,28 +315,48 @@ export default function App() {
       else if (mod && e.shiftKey && e.key.toLowerCase() === "d") runCommand("digest");
       else if (mod && e.shiftKey && e.key.toLowerCase() === "l") runCommand("ligate");
       else if (mod && e.shiftKey && e.key.toLowerCase() === "t") runCommand("add-trace");
+      else if (mod && e.shiftKey && e.key.toLowerCase() === "a") runCommand("align-result");
       else if (mod && e.shiftKey && e.key.toLowerCase() === "e") runCommand("workflow");
       else if (mod && e.shiftKey && e.key.toLowerCase() === "i") runCommand("import-sequence");
       else if (mod && e.shiftKey && e.key.toLowerCase() === "s") runCommand("save-as");
       else if (mod && !e.shiftKey && e.key.toLowerCase() === "s") runCommand("save");
-      else if (mod && e.key === "a" && !isTyping()) runCommand("select-all");
+      else if (mod && e.key === "a" && !isTyping()) {
+        // In the Sequencing tab, ⌘A takes the whole alignment, to copy out.
+        const text = docState?.view === "sequencing" ? document.querySelector(".alignment-text") : null;
+        if (text) {
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          window.getSelection()?.removeAllRanges();
+          window.getSelection()?.addRange(range);
+        } else runCommand("select-all");
+      }
+      // In the desktop app ⌘Z reaches the Edit menu; a plain browser has none.
+      else if (mod && e.key.toLowerCase() === "z" && !isTyping() && !inDesktopApp) runCommand(e.shiftKey ? "redo" : "undo");
       // e.code, because Option changes the character (⌥C types "ç" on a Mac).
       else if (mod && e.shiftKey && !e.altKey && e.code === "KeyC" && !isTyping()) runCopy("bottom");
       else if (mod && e.altKey && !e.shiftKey && e.code === "KeyC" && !isTyping()) runCopy("protein");
       else return;
       e.preventDefault();
     };
+    // ⌘V into an unlocked sequence adds the bases to the top strand.
+    const onPaste = (e: ClipboardEvent) => {
+      const state = activeDocStore()?.getState();
+      if (!state || isTyping() || state.featureDialog || state.primerDialog || state.bottomStrandDialog) return;
+      if (pasteText(e.clipboardData?.getData("text/plain") ?? "")) e.preventDefault();
+    };
     document.addEventListener("copy", onCopy);
+    document.addEventListener("paste", onPaste);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("copy", onCopy);
+      document.removeEventListener("paste", onPaste);
       document.removeEventListener("keydown", onKey);
     };
   }, []);
 
   return (
     <div className="app">
-      <Toolbar />
+      {(windowKind === "workspace" || !hasDocs) && <Toolbar />}
       {error && (
         <div className="error-banner" role="alert">
           {error}
@@ -303,13 +367,16 @@ export default function App() {
       )}
       {windowKind === "workspace" ? (
         <main className="workspace">
-          {workspaceView === "flow" && hasWorkflow ? <ProtocolView /> : <Panes />}
+          {workspaceView === "flow" && hasWorkflow ? <ProtocolView /> : workspaceView === "primers" ? <PrimerBoxes /> : <Panes />}
           <WorkspacePanel />
         </main>
       ) : hasDocs ? (
-        <main className="workspace">
-          <Panes />
-        </main>
+        <>
+          <DocTabs />
+          <main className="workspace">
+            <Panes />
+          </main>
+        </>
       ) : (
         <Welcome />
       )}
@@ -324,6 +391,7 @@ export default function App() {
       <DigestDialog />
       <LigateDialog />
       <TraceDialog />
+      <SequencingDialog />
       <ImportDialog />
       <Notice />
     </div>

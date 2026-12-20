@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { chooseAndOpen, windowKind } from "../api";
+import { chooseAndOpen, loadProtocol, saveWorkspace, windowKind } from "../api";
 import { AddToWorkspace } from "./AddToWorkspace";
-import { MAX_PANES, useActiveDoc, useWorkspace } from "../store";
+import { MAX_PANES, READS_FONT_SIZES, nextWorkflowName, useActiveDoc, useActiveDocStore, useWorkspace } from "../store";
 import { FONT_SIZES } from "../lib/sequenceLayout";
 
 /** The window's top bar: things that apply to the whole workspace. */
@@ -9,9 +9,22 @@ export function Toolbar() {
   const hasDocs = useWorkspace((s) => s.docs.length > 0);
   return (
     <header className="toolbar">
-      <button className="button" onClick={() => void chooseAndOpen()}>
+      <button
+        className="button"
+        onClick={() => void chooseAndOpen()}
+        title="Open sequences, a workflow (.json) or a saved workspace (.json)"
+      >
         Open…
       </button>
+      {windowKind === "workspace" && (
+        <button
+          className="button"
+          onClick={() => void saveWorkspace()}
+          title="Save every sequence, primer and workflow as one .json"
+        >
+          Save…
+        </button>
+      )}
       {windowKind === "sequence" && hasDocs && <AddToWorkspace />}
       {windowKind === "workspace" && <WorkspaceActions />}
       <span className="toolbar-spacer" />
@@ -52,6 +65,82 @@ function WorkspaceActions() {
           {label}
         </button>
       ))}
+      <WorkflowMenu />
+    </div>
+  );
+}
+
+/**
+ * The Workflow button: a small box to name a new empty workflow (or take the
+ * next "Workflow-n"), and an Open… to load a premade one.
+ */
+function WorkflowMenu() {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  const workflows = useWorkspace((s) => s.workflows);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+
+  const suggestion = nextWorkflowName(workflows);
+  const create = () => {
+    useWorkspace.getState().newWorkflow(name.trim());
+    setOpen(false);
+  };
+  return (
+    <div className="add-to-workspace" ref={box}>
+      <button
+        className="button"
+        title="Design a workflow, or open a premade one"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => {
+          setName("");
+          setOpen((was) => !was);
+        }}
+      >
+        Workflow
+      </button>
+      {open && (
+        <div className="popover workspace-choices" role="menu" aria-label="Workflow">
+          <input
+            className="workspace-name"
+            type="text"
+            autoFocus
+            aria-label="Name for a new workflow"
+            placeholder={suggestion}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") create();
+            }}
+          />
+          <button role="menuitem" className="menu-item" onClick={create}>
+            + New Workflow
+          </button>
+          <div className="menu-separator" />
+          <button
+            role="menuitem"
+            className="menu-item"
+            onClick={() => {
+              setOpen(false);
+              void loadProtocol();
+            }}
+          >
+            Open…
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -144,29 +233,38 @@ export function LayoutIcon({ count }: { count: number }) {
  * Larger / Smaller Text (⌘+ / ⌘−).
  */
 export function TextSize() {
-  const fontSize = useWorkspace((s) => s.seqFontSize);
+  // The Reads tab keeps a text size of its own.
+  const reads = useActiveDoc((s) => s.view === "sequencing", false);
+  const seqSize = useActiveDoc((s) => s.seqFontSize, 0);
+  const readsSize = useActiveDoc((s) => s.readsFontSize, 0);
   // How many bases that size reaches across the active pane.
   const layout = useActiveDoc((s) => (s.view === "sequence" ? s.seqLayout : null), null);
-  const { setSeqFontSize } = useWorkspace.getState();
-  const index = Math.max(0, (FONT_SIZES as readonly number[]).indexOf(fontSize));
-  const perRow = layout?.basesPerRow;
+  const store = useActiveDocStore();
+  if (!store) return null;
+  const { setSeqFontSize, setReadsFontSize } = store.getState();
+  const sizes: readonly number[] = reads ? READS_FONT_SIZES : FONT_SIZES;
+  const fontSize = reads ? readsSize : seqSize;
+  const setSize = reads ? setReadsFontSize : setSeqFontSize;
+  const index = Math.max(0, sizes.indexOf(fontSize));
+  const perRow = reads ? undefined : layout?.basesPerRow;
+  const what = reads ? "Reads text size" : "Sequence text size";
 
   return (
-    <div className="text-size" title="Sequence text size (⌘+ / ⌘−)">
+    <div className="text-size" title={`${what} (⌘+ / ⌘−)`}>
       <span className="text-size-small" aria-hidden>A</span>
       <input
         type="range"
-        aria-label="Sequence text size"
+        aria-label={what}
         aria-valuetext={perRow ? `${fontSize} px, ${perRow} bases per row` : `${fontSize} px`}
         min={0}
-        max={FONT_SIZES.length - 1}
+        max={sizes.length - 1}
         step={1}
         value={index}
-        onChange={(e) => setSeqFontSize(FONT_SIZES[Number(e.target.value)])}
+        onChange={(e) => setSize(sizes[Number(e.target.value)])}
       />
       <span className="text-size-large" aria-hidden>A</span>
       <span className="text-size-info">
-        {fontSize} px{perRow ? ` · ${perRow} bp/row` : ""}
+        {fontSize} px
       </span>
     </div>
   );

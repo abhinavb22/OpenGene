@@ -2,8 +2,8 @@
 // each base sits, and which features appear on which rows. Pure functions.
 
 import type { Feature, Strand, Topology } from "../types";
-import { assignLanes } from "./circularLayout";
-import { featureArcs, visibleFeatures } from "./seq";
+import { assignLanes, overlapsOnCircle } from "./circularLayout";
+import { featureArcs, featureGaps, visibleFeatures } from "./seq";
 
 /** Rows hold whole multiples of this many bases. */
 export const GROUP = 10;
@@ -37,12 +37,18 @@ function digitsOf(seqLen: number): number {
  * Horizontal layout of a row. Bases run on without gaps: as many whole
  * groups of ten as fit across the pane.
  */
-export function computeMetrics(width: number, charWidth: number, seqLen: number): Metrics {
+export function computeMetrics(
+  width: number,
+  charWidth: number,
+  seqLen: number,
+  /** Columns kept free at the right, for bases the bottom strand carries past the top strand. */
+  padRight = 0,
+): Metrics {
   const numberRight = (digitsOf(seqLen) + 0.5) * charWidth;
   const primeX = numberRight + charWidth;
   const left = Math.ceil(primeX + 2.6 * charWidth);
   // Keep room on the right for the 3′/5′ labels at the end of the sequence.
-  const usable = width - left - 3 * charWidth - 8;
+  const usable = width - left - (3 + padRight) * charWidth - 8;
   const fit = Math.floor(usable / charWidth / GROUP + 1e-6) * GROUP;
   return { charWidth, numberRight, primeX, left, basesPerRow: Math.max(GROUP, fit) };
 }
@@ -52,9 +58,15 @@ export function computeMetrics(width: number, charWidth: number, seqLen: number)
  * `charPerPx` px wide per px of font size. The size is held and the rows are
  * filled to the width of the pane.
  */
-export function sequenceMetrics(width: number, seqLen: number, charPerPx: number, chosenSize: number) {
+export function sequenceMetrics(
+  width: number,
+  seqLen: number,
+  charPerPx: number,
+  chosenSize: number,
+  padRight = 0,
+) {
   const fontSize = Math.min(FONT_SIZE.max, Math.max(FONT_SIZE.min, chosenSize));
-  return { fontSize, metrics: computeMetrics(width, charPerPx * fontSize, seqLen) };
+  return { fontSize, metrics: computeMetrics(width, charPerPx * fontSize, seqLen, padRight) };
 }
 
 /** x of the left edge of the base at offset i within a row. */
@@ -89,11 +101,15 @@ export interface FeaturePiece {
 
 export interface Row {
   index: number;
+  /** Columns left empty before the first base: where a sticky end's bottom strand runs on. */
+  lead: number;
   start: number;
   end: number;
   top: number;
   height: number;
   pieces: FeaturePiece[];
+  /** Gaps between a feature's pieces (introns) in this row, drawn as a thin line in its lane. */
+  gaps: { featureIndex: number; start: number; end: number; lane: number }[];
   laneCount: number;
   /** Top of each lane, relative to the top of the lane area. */
   laneTops: number[];
@@ -135,8 +151,9 @@ export const ROW = {
   padTop: 6,
   strandHeight: 18,
   rulerHeight: 12,
-  laneHeight: 15,
-  aminoAcidHeight: 17,
+  laneHeight: 20,
+  /** A CDS's protein above its bar: codon numbers, a ruler and the amino-acid letters. */
+  aminoAcidHeight: 27,
   stripHeight: 18,
   /** The line above a primer's bases, holding its name. */
   primerNameHeight: 13,
@@ -230,6 +247,11 @@ export interface RowOptions {
   directional: (f: Feature) => boolean;
   /** Which features get a translation strip; omit when translations are off. */
   translated?: (featureIndex: number) => boolean;
+  /**
+   * For a feature that carries on from another (a translation's onward
+   * reading), the one it follows: it shares that feature's lane when it fits.
+   */
+  follows?: (featureIndex: number) => number | undefined;
   /** Extra strips under the features (ORFs); `end` may exceed the length when wrapping. */
   strips?: { start: number; end: number }[];
   /**
@@ -246,6 +268,8 @@ export interface RowOptions {
   primers?: { start: number; end: number; tail: number; strand: Strand }[];
   /** How many traces are shown under the strands; each takes one line. */
   traceCount?: number;
+  /** Columns the first row leaves free at its left for the bottom strand's overhang. */
+  lead?: number;
 }
 
 export function buildRows(
@@ -257,12 +281,14 @@ export function buildRows(
     showComplement,
     directional,
     translated,
+    follows,
     strips = [],
     fontSize,
     sites = [],
     charWidth = 8,
     primers = [],
     traceCount = 0,
+    lead = 0,
   }: RowOptions,
 ): Row[] {
   const laneSpace = topology === "circular" ? seqLen : Number.MAX_SAFE_INTEGER / 4;
@@ -271,13 +297,51 @@ export function buildRows(
   // relative place from row to row.
   const shown = visibleFeatures(features);
   const indexOf = new Map(shown.map((f) => [f, features.indexOf(f)]));
-  const extents = shown.map((f) => {
+  const extentOf = (f: Feature) => {
     const arcs = featureArcs(f, seqLen);
     return { start: arcs[0]?.start ?? 0, end: arcs[arcs.length - 1]?.end ?? 0 };
+  };
+  const isFollower = (f: Feature) => follows?.(indexOf.get(f)!) != null;
+  const leaders = shown.filter((f) => !isFollower(f));
+  // A feature claims the room of whatever follows it too, so its follower
+  // always fits in its lane and other features move to other lanes instead.
+  const claimed = leaders.map((f) => {
+    const own = extentOf(f);
+    let { start, end } = own;
+    for (const g of shown) {
+      if (!isFollower(g) || follows!(indexOf.get(g)!) !== indexOf.get(f)) continue;
+      const e = extentOf(g);
+      const length = e.end - e.start;
+      if (f.strand === "reverse") start -= length;
+      else end += length;
+    }
+    return start < 0 ? { start: start + seqLen, end: end + seqLen } : { start, end };
   });
-  const lanes = assignLanes(extents, laneSpace, 0);
-  const laneOf = new Map(shown.map((f, i) => [indexOf.get(f)!, lanes[i]]));
+  const lanes = assignLanes(claimed, laneSpace, 0);
+  const laneOf = new Map(leaders.map((f, i) => [indexOf.get(f)!, lanes[i]]));
+  // A follower takes the lane of the feature it follows when it fits there
+  // (it always should), otherwise the first lane that is free.
+  for (const f of shown.filter(isFollower)) {
+    const index = indexOf.get(f)!;
+    const extent = extentOf(f);
+    const taken = (lane: number) =>
+      [...laneOf].some(([j, l]) => l === lane && overlapsOnCircle(extent, extentOf(features[j]), laneSpace, 0));
+    let lane = laneOf.get(follows!(index)!) ?? 0;
+    if (taken(lane)) for (lane = 0; taken(lane); lane++);
+    laneOf.set(index, lane);
+  }
   const pieces = linearPieces(features, seqLen, directional);
+  const gapParts = shown.flatMap((f) => {
+    const featureIndex = indexOf.get(f)!;
+    return featureGaps(f, seqLen).flatMap((g) =>
+      g.end <= seqLen
+        ? [{ featureIndex, start: g.start, end: g.end }]
+        : [
+            { featureIndex, start: g.start, end: seqLen },
+            { featureIndex, start: 0, end: g.end - seqLen },
+          ],
+    );
+  });
 
   // Strips get their own lanes below the features, split where they wrap.
   const stripLanes = assignLanes(strips, laneSpace, 0);
@@ -329,8 +393,13 @@ export function buildRows(
   const primerLaneHeight = ROW.primerNameHeight + geometry.strandHeight + primerTailOffset;
   const rows: Row[] = [];
   let top = 0;
-  for (let start = 0, index = 0; start < seqLen || (seqLen === 0 && index === 0); start += basesPerRow, index++) {
-    const end = Math.min(seqLen, start + basesPerRow);
+  const firstLead = Math.max(0, Math.min(lead, basesPerRow - 1));
+  for (
+    let start = 0, index = 0;
+    start < seqLen || (seqLen === 0 && index === 0);
+    start += index === 0 ? basesPerRow - firstLead : basesPerRow, index++
+  ) {
+    const end = Math.min(seqLen, start + (index === 0 ? basesPerRow - firstLead : basesPerRow));
     const here: FeaturePiece[] = [];
     for (const p of pieces) {
       if (p.end <= start || p.start >= end) continue;
@@ -341,8 +410,13 @@ export function buildRows(
       const head = (p.head === "end" && endsHere) || (p.head === "start" && startsHere) ? p.head : "none";
       here.push({ featureIndex: p.featureIndex, start: s, end: e, lane: laneOf.get(p.featureIndex) ?? 0, startsHere, endsHere, head });
     }
-    compactLanes(here);
-    const laneCount = new Set(here.map((p) => p.lane)).size;
+    const gapsHere: Row["gaps"] = [];
+    for (const p of gapParts) {
+      if (p.end <= start || p.start >= end) continue;
+      gapsHere.push({ featureIndex: p.featureIndex, start: Math.max(p.start, start), end: Math.min(p.end, end), lane: laneOf.get(p.featureIndex) ?? 0 });
+    }
+    compactLanes([...here, ...gapsHere]);
+    const laneCount = new Set([...here, ...gapsHere].map((p) => p.lane)).size;
 
     // A lane grows to hold a translation strip when any feature in it is translated.
     const laneTranslated: boolean[] = new Array(laneCount).fill(false);
@@ -406,8 +480,8 @@ export function buildRows(
     const aboveHeight = sitesHeight + topPrimersHeight;
     const height = aboveHeight + contentBottom + ROW.padBottom;
     rows.push({
-      index, start, end, top, height,
-      pieces: here, laneCount, laneTops, laneTranslated,
+      index, lead: index === 0 ? firstLead : 0, start, end, top, height,
+      pieces: here, gaps: gapsHere, laneCount, laneTops, laneTranslated,
       strips: stripsHere, stripsTop,
       primerPieces: primersHere, primersTop,
       topPrimerPieces: topPrimersHere, topPrimersHeight, aboveHeight, primerLaneHeight, primerTailOffset, lanesShift,

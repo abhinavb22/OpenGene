@@ -188,7 +188,9 @@ impl RecordBuilder {
             // Continuation of a quoted value that spans lines.
             let (key, value) = feature.qualifiers.last_mut().unwrap();
             let value = value.get_or_insert_with(String::new);
-            if key != "translation" {
+            // Long values with no spaces of their own are wrapped anywhere, so
+            // their lines join with nothing between them.
+            if !matches!(key.as_str(), "translation" | "opengene_read" | "opengene_cigar" | "opengene_refcheck") {
                 value.push(' ');
             }
             value.push_str(content);
@@ -281,7 +283,7 @@ impl RecordBuilder {
 /// The location covers only the part that anneals; the sequence may be
 /// longer, with the extra bases at its 5′ end. Other `primer_bind`
 /// features (binding sites without a sequence) stay features.
-fn primer_from_feature(feature: &Feature, seq_len: usize) -> Option<Primer> {
+pub(crate) fn primer_from_feature(feature: &Feature, seq_len: usize) -> Option<Primer> {
     if feature.kind != "primer_bind" {
         return None;
     }
@@ -393,6 +395,27 @@ mod tests {
         assert!(rec.sequence.ends_with("GATCAAAGGATCTTC"));
         assert_eq!(rec.features.len(), 18);
         assert!(rec.warnings.is_empty(), "{:?}", rec.warnings);
+    }
+
+    #[test]
+    fn a_long_unbroken_qualifier_survives_saving_and_reading() {
+        // A linked sequencing read is kept as one long qualifier of bases and
+        // another of CIGAR letters; neither has a space to wrap at.
+        let mut rec = parse_genbank(SAMPLE).unwrap().remove(0);
+        let bases: String = "ACGTTGCAAC".repeat(1000);
+        let cigar = "120=1X30=3D45=2I200=".repeat(40);
+        let location = rec.features[0].location.clone();
+        let qualifiers = vec![
+            Qualifier { key: "opengene_type".into(), value: Some("seqres".into()) },
+            Qualifier { key: "opengene_read".into(), value: Some(bases.clone()) },
+            Qualifier { key: "opengene_cigar".into(), value: Some(cigar.clone()) },
+        ];
+        rec.features.push(Feature::new("misc_feature".into(), location, qualifiers));
+        let back = parse_genbank(&crate::write_genbank(&rec)).unwrap().remove(0);
+        let f = back.features.last().unwrap();
+        assert_eq!(f.kind, "misc_feature");
+        assert_eq!(f.qualifier("opengene_read"), Some(bases.as_str()));
+        assert_eq!(f.qualifier("opengene_cigar"), Some(cigar.as_str()));
     }
 
     #[test]

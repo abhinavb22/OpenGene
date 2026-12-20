@@ -1,4 +1,4 @@
-<!-- Your own high-level instructions go here. -->
+Do not read more than what is needed. Batch commands whenever possible without breaking things. When re-reading the same code, object, or item, more than twice warn me. Sometimes I ask a tangential question so just answer that without re-reading the entire chat.  Do not run all tests for changes that dont require it. If I ask you to move a button, there is no point testing if PCR works. Only override this if I explicitly ask you to test. Ask questions if needed.
 
 # OpenGene
 
@@ -30,7 +30,7 @@ Build and relaunch the desktop app after anything that touches the interface:
 ```bash
 cd app && npm run tauri build -- --bundles app
 pkill -f "OpenGene.app/Contents/MacOS/opengene"
-open -a "$PWD/target/release/bundle/macos/OpenGene.app" sample/YH3VWY_1_sample_1.gbk
+open -a "$PWD/target/release/bundle/macos/OpenGene.app"
 ```
 
 Only ever stop OpenGene processes, by that exact pattern.
@@ -42,8 +42,7 @@ Only ever stop OpenGene processes, by that exact pattern.
   look — they do the visual check themselves.
 - **Never run prettier on this repo.** It reformatted `SequenceView.tsx`
   destructively once.
-- Keep the README current: it is the user-facing manual, one section per
-  feature.
+- Simply append new features to README, will be organized later. Do not read the README everytime a change is made.
 
 ## Things that bite
 

@@ -233,7 +233,8 @@ function TraceRowView(p: RowProps) {
               {width > 28 && (
                 <text
                   x={x + width / 2}
-                  y={run.lane * TRACE_ROW.featureLane + 11}
+                  y={run.lane * TRACE_ROW.featureLane + 1 + (TRACE_ROW.featureLane - 3) / 2}
+                  dy="0.35em"
                   textAnchor="middle"
                   className="trace-feature-label"
                   fill={textColorOn(fill)}

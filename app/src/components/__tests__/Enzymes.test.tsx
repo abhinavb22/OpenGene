@@ -5,7 +5,6 @@ import sample from "../../../dev-fixtures/sample_1.json";
 import { PlasmidMap } from "../PlasmidMap";
 import { SequenceView } from "../SequenceView";
 import { SideTools } from "../SideTools";
-import { useWorkspace } from "../../store";
 import { doc, openTestDoc, renderInDoc } from "./testDoc";
 import type { SeqRecord } from "../../types";
 
@@ -50,7 +49,7 @@ describe("restriction sites in the views", () => {
   it("the sequence view labels each site above its row and draws its cut", () => {
     openTestDoc(record);
     doc.setState({ view: "sequence" });
-    useWorkspace.setState({ seqFontSize: 15 });
+    doc.setState({ seqFontSize: 15 });
     const { container } = renderInDoc(<SequenceView />);
     const marks = [...container.querySelectorAll(".seq-site")];
     expect(marks.length).toBeGreaterThan(30); // rows far down the page are not drawn
@@ -63,7 +62,7 @@ describe("restriction sites in the views", () => {
   it("draws the cut as a tick through the top strand, and nothing on the bottom one", () => {
     openTestDoc(record);
     doc.setState({ view: "sequence", showComplement: true });
-    useWorkspace.setState({ seqFontSize: 15 });
+    doc.setState({ seqFontSize: 15 });
     const { container } = renderInDoc(<SequenceView />);
     for (const cut of container.querySelectorAll(".seq-site-cut")) {
       // "M x y V y2": straight down, no step across to a bottom-strand cut.
@@ -74,7 +73,7 @@ describe("restriction sites in the views", () => {
   it("puts the cut on the strands even when a primer is drawn above them", () => {
     openTestDoc(record);
     doc.setState({ view: "sequence" });
-    useWorkspace.setState({ seqFontSize: 15 });
+    doc.setState({ seqFontSize: 15 });
     const { container } = renderInDoc(<SequenceView />);
     const speI = () =>
       [...container.querySelectorAll(".seq-site")].find((m) => m.querySelector("text")!.textContent === "SpeI")!;

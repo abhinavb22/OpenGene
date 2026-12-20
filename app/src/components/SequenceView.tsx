@@ -1,3 +1,4 @@
+import { differenceRanges } from "../lib/reads";
 import {
   useCallback,
   useEffect,
@@ -7,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from "react";
-import { useDoc, useDocStore, useWorkspace } from "../store";
+import { useDoc, useDocStore } from "../store";
 import {
   FONT_SIZE,
   ROW,
@@ -23,20 +24,24 @@ import {
   type Row,
   type RowGeometry,
 } from "../lib/sequenceLayout";
-import { PROTEIN_COLORS, complement, featureColor, formatBp, isDirectional, selectionRanges, textColorOn } from "../lib/seq";
-import { aminoAcidName, codonBases, isTranslatable, translateFeature, type Codon } from "../lib/translate";
+import { complement, featureColor, formatBp, isDirectional, selectionRanges, textColorOn } from "../lib/seq";
+import { aminoAcidName, codonBases, isTranslatable, onwardFeature, translateFeature, translateOnward, type Codon } from "../lib/translate";
 import { orfColor, orfsFor, type Orf } from "../lib/orfs";
 import { traceLetters, type TraceRow } from "../lib/trace";
 import { useElementSize, useTextWidth } from "../lib/hooks";
 import type { Feature, Primer, Selection } from "../types";
+import type { Range } from "../lib/edit";
 import { FeatureTooltip } from "./FeatureTooltip";
 import { useSites } from "./useSites";
 import { primerBaseAt, primerStats, primerTail } from "../lib/primers";
 import { cutPosition, siteDescription, type CutSite } from "../lib/enzymes";
 import { OverviewStrip } from "./OverviewStrip";
+import { strandEnds, type StrandEnds } from "../lib/digest";
+import { findHits, type SearchHit } from "../lib/search";
 
 const MONO = `${FONT_SIZE.default}px ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace`;
-const LABEL_FONT = '600 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, sans-serif';
+const LABEL_FONT = '600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, sans-serif';
+const NO_HITS: SearchHit[] = [];
 const OVERSCAN = 600; // px drawn above and below the visible area
 
 export function SequenceView() {
@@ -52,12 +57,33 @@ export function SequenceView() {
   const orfMinLength = useDoc((s) => s.orfMinLength);
   const revealToken = useDoc((s) => s.revealToken);
   const selectedCodons = useDoc((s) => s.selectedCodons);
-  const seqFontSize = useWorkspace((s) => s.seqFontSize);
+  const seqFontSize = useDoc((s) => s.seqFontSize);
   const showTraces = useDoc((s) => s.showTraces);
+  const editedRanges = useDoc((s) => s.editedRanges);
+  const linkedReads = useDoc((s) => s.doc.record.reads);
+  const bases = useDoc((s) => s.doc.record.sequence);
+  // Where the sequence differs from the reference: drawn in red.
+  const differRanges = useMemo(() => differenceRanges(linkedReads, bases), [linkedReads, bases]);
   const { select, selectFeature, selectCodons, hover } = store.getState();
 
   const [scrollRef, size] = useElementSize<HTMLDivElement>();
   const [scrollTop, setScrollTop] = useState(0);
+  /** The right-click menu: where it opened, and the base boundary it acts on. */
+  const [menu, setMenu] = useState<{ x: number; y: number; at: number } | null>(null);
+  const locked = useDoc((s) => s.locked);
+  useEffect(() => {
+    if (!menu) return;
+    const shut = () => setMenu(null);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && shut();
+    window.addEventListener("pointerdown", shut);
+    window.addEventListener("blur", shut);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", shut);
+      window.removeEventListener("blur", shut);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   /** The amino acid under the pointer, whose codon is highlighted in the DNA. */
   const [hoverCodon, setHoverCodon] = useState<HoveredCodon | null>(null);
@@ -67,12 +93,45 @@ export function SequenceView() {
   const record = doc.record;
   const sequence = record.sequence;
   const seqLen = sequence.length;
+
+  // ------------------------------------------------------------ search
+  const findToken = useDoc((s) => s.findToken);
+  const [find, setFind] = useState<{ query: string; perfect: boolean; current: number } | null>(null);
+  const findInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!findToken) return;
+    setFind((f) => f ?? { query: "", perfect: false, current: 0 });
+    setTimeout(() => findInput.current?.select(), 0);
+  }, [findToken]);
+  const hits = useMemo(
+    () => (find && find.query.trim() ? findHits(sequence, find.query, record.topology === "circular", find.perfect) : []),
+    [find?.query, find?.perfect, sequence, record.topology],
+  );
+  const hitIndex = hits.length ? Math.min(find?.current ?? 0, hits.length - 1) : -1;
+  const goToHit = (k: number) => {
+    if (!hits.length) return;
+    const i = (k + hits.length) % hits.length;
+    setFind((f) => f && { ...f, current: i });
+    const h = hits[i];
+    select({ start: h.start % seqLen, end: h.end % seqLen === 0 ? seqLen : h.end % seqLen }, { reveal: true });
+  };
+  // A new query takes you to its first hit.
+  useEffect(() => {
+    if (find && hits.length) goToHit(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hits]);
   // Width of one character per px of font size.
   const charPerPx = useMemo(() => measureMono("ACGTACGTAC".repeat(10)) / 100 / FONT_SIZE.default, [measureMono]);
   // The text keeps the chosen size; the rows run to the width of the pane.
+  // A cut fragment's sticky ends: where its bottom strand stops short of the top or runs past it.
+  const overhangs = useMemo(
+    () => strandEnds({ ends: record.ends, topology: record.topology, sequence }),
+    [record.ends, record.topology, sequence],
+  );
   const { fontSize, metrics } = useMemo(
-    () => sequenceMetrics(size.width, seqLen, charPerPx, seqFontSize),
-    [size.width, seqLen, charPerPx, seqFontSize],
+    () =>
+      sequenceMetrics(size.width, seqLen, charPerPx, seqFontSize, overhangs.rightExtra.length),
+    [size.width, seqLen, charPerPx, seqFontSize, overhangs],
   );
   useEffect(() => {
     if (size.width)
@@ -86,9 +145,23 @@ export function SequenceView() {
     return map;
   }, [record, sequence]);
 
+  // A shown CDS translation reads on past the feature's end, in frame, to the
+  // next stop codon. Each onward reading is laid out as a stand-in feature
+  // after the real ones, sharing its CDS's lane where it fits.
+  const continuations = useMemo(() => {
+    const list: Continuation[] = [];
+    translations.forEach((codons, of) => {
+      if (!showTranslations && !record.features[of].showTranslation) return;
+      const onward = translateOnward(codons, sequence, record.topology === "circular");
+      if (onward.length) list.push({ of, codons: onward, firstNumber: codons.length + 1, feature: onwardFeature(onward, record.features[of]) });
+    });
+    return list;
+  }, [translations, showTranslations, record, sequence]);
+
   const sites = useSites();
   const [hoveredSite, setHoveredSite] = useState<number | null>(null);
   const lastPrimerClick = useRef<{ index: number; at: number } | null>(null);
+  const lastFeatureClick = useRef<{ index: number; at: number } | null>(null);
   const showPrimers = useDoc((s) => s.showPrimers);
   const selectedPrimer = useDoc((s) => s.selectedPrimer);
   const hoveredPrimer = useDoc((s) => s.hoveredPrimer);
@@ -109,16 +182,19 @@ export function SequenceView() {
   const rows = useMemo(
     () =>
       size.width
-        ? buildRows(record.features, seqLen, record.topology, metrics.basesPerRow, {
+        ? buildRows([...record.features, ...continuations.map((c) => c.feature)], seqLen, record.topology, metrics.basesPerRow, {
             showComplement,
             directional: isDirectional,
-            translated: (i) => translations.has(i) && (showTranslations || !!record.features[i].showTranslation),
+            translated: (i) =>
+              i >= record.features.length || (translations.has(i) && (showTranslations || !!record.features[i].showTranslation)),
+            follows: (i) => continuations[i - record.features.length]?.of,
             strips: orfs,
             fontSize,
             sites: sites.map((site) => ({ pos: cutPosition(site), width: measureLabel(site.group.names[0]) })),
             charWidth: metrics.charWidth,
             primers: primers.map((pr) => ({ start: pr.start, end: pr.end, tail: primerTail(pr).length, strand: pr.strand })),
             traceCount: traces.length,
+            lead: showComplement ? overhangs.leftExtra.length : 0,
           })
         : [],
     [
@@ -128,6 +204,7 @@ export function SequenceView() {
       showComplement,
       showTranslations,
       translations,
+      continuations,
       orfs,
       size.width,
       fontSize,
@@ -143,6 +220,14 @@ export function SequenceView() {
   );
   const totalHeight = rows.length ? rows[rows.length - 1].top + rows[rows.length - 1].height : 0;
   const complementSeq = useMemo(() => complement(sequence), [sequence]);
+  // Where a sticky end leaves the top strand single: no bottom-strand base there.
+  const missingRanges = useMemo<Range[]>(() => {
+    const { leftMissing: a, rightMissing: b } = overhangs;
+    const out: Range[] = [];
+    if (a) out.push({ start: 0, end: a });
+    if (b) out.push({ start: Math.max(0, seqLen - b), end: seqLen });
+    return out;
+  }, [overhangs, seqLen]);
 
   // What the overview strip underlines: the bases on screen now.
   const viewport = useMemo<[number, number] | null>(() => {
@@ -157,17 +242,17 @@ export function SequenceView() {
     (base: number) => {
       const el = scrollRef.current;
       if (!el || !rows.length) return;
-      const row = rows[Math.min(rows.length - 1, Math.floor(base / metrics.basesPerRow))];
+      const row = rows[rowOfBase(rows, base)];
       el.scrollTo({ top: Math.max(0, row.top - (el.clientHeight - row.height) / 2) });
     },
-    [rows, metrics.basesPerRow],
+    [rows],
   );
 
   // Scroll the selection into view when another view or window asks.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !selection || !rows.length) return;
-    const row = rows[Math.min(rows.length - 1, Math.floor(selection.start / metrics.basesPerRow))];
+    const row = rows[rowOfBase(rows, selection.start)];
     if (row.top < el.scrollTop || row.top + row.height > el.scrollTop + el.clientHeight) {
       el.scrollTo({ top: Math.max(0, row.top - 40) });
     }
@@ -191,9 +276,11 @@ export function SequenceView() {
     y: number;
   } | null>(null);
 
-  /** Codons of a strip, from its data-aa-source: "f3" (feature 3) or "o12" (ORF 12). */
-  const stripCodons = (source: string): Codon[] | undefined =>
-    source[0] === "f" ? translations.get(Number(source.slice(1))) : orfs[Number(source.slice(1))]?.codons;
+  /** Codons of a strip, from its data-aa-source: "f3" (feature 3), "c1" (onward reading 1) or "o12" (ORF 12). */
+  const stripCodons = (source: string): Codon[] | undefined => {
+    const n = Number(source.slice(1));
+    return source[0] === "f" ? translations.get(n) : source[0] === "c" ? continuations[n]?.codons : orfs[n]?.codons;
+  };
 
   /** Index of the codon in `codons` nearest to the base just right of a boundary. */
   const codonNear = (codons: Codon[], boundary: number, fallback: number): number => {
@@ -210,11 +297,11 @@ export function SequenceView() {
     return bestDistance <= 3 ? best : fallback;
   };
 
-  const positionAt = (e: ReactPointerEvent): number => {
+  const positionAt = (e: { clientX: number; clientY: number }): number => {
     const box = scrollRef.current!.getBoundingClientRect();
     const y = e.clientY - box.top + scrollRef.current!.scrollTop;
     const row = rows[rowAtY(rows, Math.max(0, y))];
-    return row.start + boundaryAtX(metrics, e.clientX - box.left, row.end - row.start);
+    return row.start + boundaryAtX(rowMetrics(metrics, row), e.clientX - box.left, row.end - row.start);
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -296,8 +383,16 @@ export function SequenceView() {
       const site = sites[d.site];
       select({ start: site.start, end: site.end > seqLen ? site.end - seqLen : site.end });
     } else if (d.aa) selectCodons([d.aa.codons[d.aa.index]]);
-    else if (d.feature != null) selectFeature(d.feature);
-    else if (d.orf != null) {
+    else if (d.feature != null) {
+      // A second click on the same feature opens it for editing (see the primer note above).
+      const now = Date.now();
+      const again = lastFeatureClick.current;
+      lastFeatureClick.current = { index: d.feature, at: now };
+      if (again && again.index === d.feature && now - again.at < 500) {
+        lastFeatureClick.current = null;
+        store.getState().openFeatureDialog({ mode: "edit", index: d.feature });
+      } else selectFeature(d.feature);
+    } else if (d.orf != null) {
       const orf = orfs[d.orf];
       select({ start: orf.start, end: orf.end > seqLen ? orf.end - seqLen : orf.end });
     } else select({ start: d.anchor, end: d.anchor });
@@ -309,10 +404,53 @@ export function SequenceView() {
 
   return (
     <div className="sequence-view">
+      {find && (
+        <div className="find-bar" onPointerDown={(e) => e.stopPropagation()}>
+          <input
+            ref={findInput}
+            autoFocus
+            spellCheck={false}
+            placeholder="Find bases…"
+            value={find.query}
+            onChange={(e) => setFind({ ...find, query: e.target.value, current: 0 })}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); goToHit(hitIndex + (e.shiftKey ? -1 : 1)); }
+              else if (e.key === "Escape") { e.stopPropagation(); setFind(null); }
+            }}
+          />
+          <label title="Only hits that cover the whole query with no mismatches or gaps">
+            <input type="checkbox" checked={find.perfect} onChange={(e) => setFind({ ...find, perfect: e.target.checked, current: 0 })} />
+            restrict to perfect match
+          </label>
+          <span className="find-count">
+            {!find.query.trim() ? "" : hits.length ? `${hitIndex + 1} of ${hits.length}` : "no hits"}
+          </span>
+          {hitIndex >= 0 && (
+            <span className="find-count">
+              {hits[hitIndex].strand === 1 ? "top" : "bottom"} strand · {Math.round(hits[hitIndex].identity * 100)}% identity
+              {hits[hitIndex].mismatches.length ? ` · ${hits[hitIndex].mismatches.length} differ` : ""}
+              {hits[hitIndex].insertions ? ` · ${hits[hitIndex].insertions} extra` : ""}
+            </span>
+          )}
+          <button type="button" onClick={() => goToHit(hitIndex - 1)} disabled={hits.length < 2} title="Previous (⇧↵)">↑</button>
+          <button type="button" onClick={() => goToHit(hitIndex + 1)} disabled={hits.length < 2} title="Next (↵)">↓</button>
+          <button type="button" onClick={() => setFind(null)} title="Close (Esc)">✕</button>
+        </div>
+      )}
       <div
         className="sequence-scroll"
         ref={scrollRef}
-        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+        onScroll={(e) => {
+          setScrollTop(e.currentTarget.scrollTop);
+          setMenu(null);
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          if (!rows.length) return;
+          const at = positionAt(e);
+          select({ start: at, end: at });
+          setMenu({ x: e.clientX, y: e.clientY, at });
+        }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -338,12 +476,16 @@ export function SequenceView() {
               width={size.width}
               sequence={sequence}
               complementSeq={complementSeq}
+              overhangs={overhangs}
+              missingRanges={missingRanges}
               showComplement={showComplement}
               selection={selection}
+              hits={find ? hits : NO_HITS}
               seqLen={seqLen}
               isLastRow={row.index === rows.length - 1}
               features={record.features}
               translations={translations}
+              continuations={continuations}
               showAllTranslations={showTranslations}
               orfs={orfs}
               selectedFeature={selectedFeature}
@@ -362,6 +504,8 @@ export function SequenceView() {
               hoveredPrimer={hoveredPrimer}
               onPrimerHover={(k) => !drag.current && hoverPrimer(k)}
               traces={traces}
+              editedRanges={editedRanges}
+              differRanges={differRanges}
             />
           ))}
         </div>
@@ -380,6 +524,27 @@ export function SequenceView() {
         )}
       </div>
       <OverviewStrip viewport={viewport} onGoTo={goTo} />
+      {menu && (
+        <div
+          className="popover context-menu"
+          role="menu"
+          style={{ position: "fixed", left: menu.x, top: menu.y, width: "auto", padding: 4, zIndex: 50 }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            role="menuitem"
+            className="menu-item"
+            disabled={locked}
+            title={locked ? "Untick Locked to edit the sequence" : undefined}
+            onClick={() => {
+              setMenu(null);
+              store.getState().openBottomStrandDialog({ at: menu.at });
+            }}
+          >
+            Add to bottom strand…{locked && " (locked)"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -415,12 +580,19 @@ interface RowProps {
   width: number;
   sequence: string;
   complementSeq: string;
+  /** A cut fragment's sticky ends, drawn sticking out of the bottom strand. */
+  overhangs: StrandEnds;
+  /** Bottom-strand positions a sticky end leaves empty. */
+  missingRanges: Range[];
   showComplement: boolean;
   selection: Selection | null;
+  /** Search hits, with their differences drawn in red. */
+  hits: SearchHit[];
   seqLen: number;
   isLastRow: boolean;
   features: Feature[];
   translations: Map<number, Codon[]>;
+  continuations: Continuation[];
   showAllTranslations: boolean;
   orfs: Orf[];
   selectedFeature: number | null;
@@ -440,6 +612,10 @@ interface RowProps {
   onPrimerHover: (index: number | null) => void;
   /** Traces on this sequence, each written out base by base. */
   traces: TraceRow[];
+  /** Bases typed in since opening, drawn in their own colour. */
+  editedRanges: Range[];
+  /** Bases that differ from the reference sequence, drawn in red. */
+  differRanges: Range[];
 }
 
 /** Ruler ticks under each base: small every base, taller every 5 and 10. */
@@ -456,8 +632,77 @@ function rulerPath(m: Metrics, row: Row, y: number): string {
   return d;
 }
 
+/**
+ * Ten bases of one strand, as one text. Where some of them were typed in
+ * since opening, each base is drawn on its own so those can take the edit colour.
+ */
+function BaseGroup(p: {
+  className: string;
+  bases: string;
+  rowStart: number;
+  i: number;
+  n: number;
+  y: number;
+  m: Metrics;
+  fontSize: number;
+  edited: Range[];
+  differ?: Range[];
+  /** Positions with no base to draw (the empty side of a sticky end). */
+  hidden?: Range[];
+}) {
+  const from = p.rowStart + p.i;
+  const to = from + p.n;
+  const touched = [...p.edited, ...(p.differ ?? []), ...(p.hidden ?? [])].some((r) => r.start < to && from < r.end);
+  if (!touched)
+    return (
+      <text
+        className={p.className}
+        style={{ fontSize: p.fontSize }}
+        x={baseX(p.m, p.i)}
+        y={p.y}
+        textLength={p.n * p.m.charWidth}
+        lengthAdjust="spacing"
+      >
+        {p.bases.slice(from, to)}
+      </text>
+    );
+  return (
+    <>
+      {Array.from({ length: p.n }, (_, k) => {
+        const at = from + k;
+        if (p.hidden?.some((r) => r.start <= at && at < r.end)) return null;
+        const edited = p.edited.some((r) => r.start <= at && at < r.end);
+        const differs = !edited && !!p.differ?.some((r) => r.start <= at && at < r.end);
+        return (
+          <text
+            key={k}
+            className={`${p.className}${edited ? " edited" : differs ? " differs" : ""}`}
+            style={{ fontSize: p.fontSize }}
+            x={baseX(p.m, p.i + k)}
+            y={p.y}
+          >
+            {p.bases[at]}
+          </text>
+        );
+      })}
+    </>
+  );
+}
+
+/** The row that holds this base (the last one for a base past the end). */
+function rowOfBase(rows: Row[], base: number): number {
+  const i = rows.findIndex((r) => base < r.end);
+  return i < 0 ? rows.length - 1 : i;
+}
+
+/** A row's metrics: the first row starts further right where a sticky end leaves room for the bottom strand. */
+function rowMetrics(m: Metrics, row: Row): Metrics {
+  return row.lead ? { ...m, left: m.left + row.lead * m.charWidth } : m;
+}
+
 function SequenceRow(p: RowProps) {
-  const { row, metrics: m, geometry: g } = p;
+  const { row, geometry: g } = p;
+  const m = rowMetrics(p.metrics, row);
   const rowLength = row.end - row.start;
 
   const groups: number[] = [];
@@ -477,6 +722,18 @@ function SequenceRow(p: RowProps) {
         if (b > a) highlights.push([a - row.start, b - row.start]);
       }
     }
+  }
+
+  // Search hits and their mismatches, clipped to this row (a hit may wrap the origin).
+  const hitBoxes: { a: number; b: number }[] = [];
+  const badBoxes: number[] = [];
+  for (const h of p.hits) {
+    for (const [s0, e0] of h.end > p.seqLen ? [[h.start, p.seqLen], [0, h.end - p.seqLen]] : [[h.start, h.end]]) {
+      const a = Math.max(s0, row.start);
+      const b = Math.min(e0, row.end);
+      if (b > a) hitBoxes.push({ a: a - row.start, b: b - row.start });
+    }
+    for (const x of h.mismatches) if (x >= row.start && x < row.end) badBoxes.push(x - row.start);
   }
 
   const endX = rowLength ? baseX(m, rowLength - 1) + m.charWidth + m.charWidth * 0.7 : m.left;
@@ -514,6 +771,27 @@ function SequenceRow(p: RowProps) {
           />
         ))}
 
+        {hitBoxes.map(({ a, b }, i) => (
+          <rect
+            key={`h${i}`}
+            className="seq-hit"
+            x={baseX(m, a)}
+            y={ROW.padTop}
+            width={baseX(m, b - 1) + m.charWidth - baseX(m, a)}
+            height={g.strandsBottom - ROW.padTop}
+          />
+        ))}
+        {badBoxes.map((a) => (
+          <rect
+            key={`m${a}`}
+            className="seq-hit-mismatch"
+            x={baseX(m, a)}
+            y={ROW.padTop}
+            width={m.charWidth}
+            height={g.strandsBottom - ROW.padTop}
+          />
+        ))}
+
         {p.hoverCodon && <CodonHighlight codon={p.hoverCodon.codon} row={row} m={m} g={g} showComplement={p.showComplement} />}
 
         <text
@@ -529,11 +807,22 @@ function SequenceRow(p: RowProps) {
         {/* 5′ and 3′ ends of each strand, at the start and end of the sequence. */}
         {row.index === 0 && (
           <>
-            <text className="seq-prime" style={{ fontSize: p.fontSize * 0.92 }} x={m.primeX} y={g.topBaseline}>
+            {/* Each label sits against the end of its own strand, which a sticky end staggers. */}
+            <text
+              className="seq-prime"
+              style={{ fontSize: p.fontSize * 0.92 }}
+              x={m.left - 2.6 * m.charWidth}
+              y={g.topBaseline}
+            >
               5′
             </text>
             {p.showComplement && (
-              <text className="seq-prime" style={{ fontSize: p.fontSize * 0.92 }} x={m.primeX} y={g.bottomBaseline}>
+              <text
+                className="seq-prime"
+                style={{ fontSize: p.fontSize * 0.92 }}
+                x={m.left - (2.6 - p.overhangs.leftMissing + p.overhangs.leftExtra.length) * m.charWidth}
+                y={g.bottomBaseline}
+              >
                 3′
               </text>
             )}
@@ -545,49 +834,80 @@ function SequenceRow(p: RowProps) {
               3′
             </text>
             {p.showComplement && (
-              <text className="seq-prime" style={{ fontSize: p.fontSize * 0.92 }} x={endX} y={g.bottomBaseline}>
+              <text
+                className="seq-prime"
+                style={{ fontSize: p.fontSize * 0.92 }}
+                x={endX + (p.overhangs.rightExtra.length - p.overhangs.rightMissing) * m.charWidth}
+                y={g.bottomBaseline}
+              >
                 5′
               </text>
             )}
           </>
         )}
 
-        {groups.map((i) => {
-          const n = Math.min(10, rowLength - i);
-          return (
-            <text
-              key={i}
-              className="seq-bases"
-              style={{ fontSize: p.fontSize }}
-              x={baseX(m, i)}
-              y={g.topBaseline}
-              textLength={n * m.charWidth}
-              lengthAdjust="spacing"
-            >
-              {p.sequence.slice(row.start + i, row.start + i + n)}
-            </text>
-          );
-        })}
+        {groups.map((i) => (
+          <BaseGroup
+            key={i}
+            className="seq-bases"
+            bases={p.sequence}
+            rowStart={row.start}
+            i={i}
+            n={Math.min(10, rowLength - i)}
+            y={g.topBaseline}
+            m={m}
+            fontSize={p.fontSize}
+            edited={p.editedRanges}
+            differ={p.differRanges}
+          />
+        ))}
 
         <path className="seq-ruler" d={rulerPath(m, row, g.rulerY)} />
 
         {p.showComplement &&
-          groups.map((i) => {
-            const n = Math.min(10, rowLength - i);
-            return (
-              <text
-                key={`c${i}`}
-                className="seq-bases complement"
-                style={{ fontSize: p.fontSize }}
-                x={baseX(m, i)}
-                y={g.bottomBaseline}
-                textLength={n * m.charWidth}
-                lengthAdjust="spacing"
-              >
-                {p.complementSeq.slice(row.start + i, row.start + i + n)}
-              </text>
-            );
-          })}
+          groups.map((i) => (
+            <BaseGroup
+              key={`c${i}`}
+              className="seq-bases complement"
+              bases={p.complementSeq}
+              rowStart={row.start}
+              i={i}
+              n={Math.min(10, rowLength - i)}
+              y={g.bottomBaseline}
+              m={m}
+              fontSize={p.fontSize}
+              edited={p.editedRanges}
+              differ={p.differRanges}
+              hidden={p.missingRanges}
+            />
+          ))}
+
+        {/* Bottom-strand bases that run on past the top strand at a sticky end,
+            each on its own column so they line up with the bases beside them. */}
+        {p.showComplement && row.index === 0 &&
+          Array.from(p.overhangs.leftExtra, (base, k) => (
+            <text
+              key={`lx${k}`}
+              className="seq-bases complement"
+              style={{ fontSize: p.fontSize }}
+              x={baseX(m, k - row.lead)}
+              y={g.bottomBaseline}
+            >
+              {base}
+            </text>
+          ))}
+        {p.showComplement && p.isLastRow && rowLength > 0 &&
+          Array.from(p.overhangs.rightExtra, (base, k) => (
+            <text
+              key={`rx${k}`}
+              className="seq-bases complement"
+              style={{ fontSize: p.fontSize }}
+              x={baseX(m, rowLength + k)}
+              y={g.bottomBaseline}
+            >
+              {base}
+            </text>
+          ))}
 
         {/* Traces, one line each under the strands: the read's own bases,
             with the ones that disagree marked. */}
@@ -638,21 +958,85 @@ function SequenceRow(p: RowProps) {
           />
         )}
 
+        {row.gaps.map((gap, i) => {
+          const x0 = baseX(m, gap.start - row.start);
+          const x1 = baseX(m, gap.end - 1 - row.start) + m.charWidth;
+          const y = g.lanesTop + row.lanesShift + row.laneTops[gap.lane];
+          const mid = y + (row.laneTranslated[gap.lane] ? ROW.aminoAcidHeight : 0) + (ROW.laneHeight - 3) / 2;
+          const feature = p.features[gap.featureIndex];
+          if (!feature) return null;
+          return (
+            <line
+              key={`gap-${i}`}
+              className="seq-feature-gap"
+              x1={x0}
+              x2={x1}
+              y1={mid}
+              y2={mid}
+              stroke={featureColor(feature)}
+              strokeWidth={1.5}
+            />
+          );
+        })}
+
         {row.pieces.map((piece, i) => {
-          const feature = p.features[piece.featureIndex];
-          const fill = featureColor(feature);
           const x0 = baseX(m, piece.start - row.start);
           const x1 = baseX(m, piece.end - 1 - row.start) + m.charWidth;
+          // A lane with a protein in it keeps the protein above and the bars under it.
           const y = g.lanesTop + row.lanesShift + row.laneTops[piece.lane];
+          const barY = y + (row.laneTranslated[piece.lane] ? ROW.aminoAcidHeight : 0);
           const h = ROW.laneHeight - 3;
+          const onward = p.continuations[piece.featureIndex - p.features.length];
+          if (onward) {
+            const forward = onward.feature.strand === "forward";
+            const label = onward.feature.label;
+            const labelWidth = p.measureLabel(label);
+            const mid = barY + h / 2;
+            const cx = (x0 + x1) / 2;
+            const withLabel = labelWidth + 40 < x1 - x0;
+            const tip = forward ? x1 : x0;
+            const back = forward ? -5 : 5;
+            return (
+              <g key={i} className="seq-onward">
+                <ProteinTrack
+                  codons={onward.codons}
+                  from={piece.start}
+                  to={piece.end}
+                  row={row}
+                  m={m}
+                  y={y}
+                  firstNumber={onward.firstNumber}
+                  ruler
+                  hoverCodon={p.hoverCodon}
+                  onCodonHover={p.onCodonHover}
+                  selectedCodons={p.selectedCodons}
+                  source={`c${piece.featureIndex - p.features.length}`}
+                />
+                {withLabel ? (
+                  <>
+                    <line className="seq-onward-line" x1={x0} x2={cx - labelWidth / 2 - 6} y1={mid} y2={mid} />
+                    <line className="seq-onward-line" x1={cx + labelWidth / 2 + 6} x2={x1} y1={mid} y2={mid} />
+                    <text className="seq-onward-label" x={cx} y={mid} textAnchor="middle" dy="0.35em">
+                      {label}
+                    </text>
+                  </>
+                ) : (
+                  <line className="seq-onward-line" x1={x0} x2={x1} y1={mid} y2={mid} />
+                )}
+                <path className="seq-onward-head" d={`M ${tip + back} ${mid - 3.5} L ${tip} ${mid} L ${tip + back} ${mid + 3.5} Z`} />
+              </g>
+            );
+          }
+          const feature = p.features[piece.featureIndex];
+          const fill = featureColor(feature);
           const tip = Math.min(7, (x1 - x0) / 2);
           let points: string;
           if (piece.head === "end") {
-            points = `${x0},${y} ${x1 - tip},${y} ${x1},${y + h / 2} ${x1 - tip},${y + h} ${x0},${y + h}`;
+            points = `${x0},${barY} ${x1 - tip},${barY} ${x1},${barY + h / 2} ${x1 - tip},${barY + h} ${x0},${barY + h}`;
           } else if (piece.head === "start") {
-            points = `${x0 + tip},${y} ${x1},${y} ${x1},${y + h} ${x0 + tip},${y + h} ${x0},${y + h / 2}`;
+            points = `${x0 + tip},${barY} ${x1},${barY} ${x1},${barY + h} ${x0 + tip},${barY + h} ${x0},${barY + h / 2}`;
           } else {
-            points = `${x0},${y} ${x1},${y} ${x1},${y + h} ${x0},${y + h}`;
+            points = `${x0},${barY} ${x1},${barY} ${x1},${barY + h} ${x0},${barY + h}`;
           }
           const active = piece.featureIndex === p.selectedFeature || piece.featureIndex === p.hoveredFeature;
           const labelFits = p.measureLabel(feature.label) + 14 < x1 - x0;
@@ -675,7 +1059,7 @@ function SequenceRow(p: RowProps) {
                 <text
                   className="seq-feature-label"
                   x={(x0 + x1) / 2}
-                  y={y + h / 2}
+                  y={barY + h / 2}
                   fill={textColorOn(fill)}
                   textAnchor="middle"
                   dy="0.35em"
@@ -684,15 +1068,15 @@ function SequenceRow(p: RowProps) {
                 </text>
               )}
               {codons && (
-                <AminoAcidStrip
+                <ProteinTrack
                   codons={codons}
                   from={piece.start}
                   to={piece.end}
                   row={row}
                   m={m}
-                  y={y + ROW.laneHeight}
-                  height={ROW.aminoAcidHeight - 3}
-                  color={PROTEIN_COLORS[feature.strand]}
+                  y={y}
+                  firstNumber={1}
+                  ruler
                   hoverCodon={p.hoverCodon}
                   onCodonHover={p.onCodonHover}
                   selectedCodons={p.selectedCodons}
@@ -746,6 +1130,128 @@ function SequenceRow(p: RowProps) {
         })}
       </g>
     </svg>
+  );
+}
+
+/** A CDS translation's onward reading, past the feature, to the next stop codon. */
+interface Continuation {
+  /** The CDS it carries on from. */
+  of: number;
+  codons: Codon[];
+  /** Number of its first codon, counting on from the CDS's own. */
+  firstNumber: number;
+  /** Stand-in feature over its bases, for the lane layout only. */
+  feature: Feature;
+}
+
+/** The codons of `codons` whose middle base lies in from…to and in this row, numbered from `firstNumber`. */
+function codonsInRow(codons: Codon[], from: number, to: number, row: Row, firstNumber: number) {
+  const lo = Math.max(from, row.start);
+  const hi = Math.min(to, row.end);
+  const shown: { codon: Codon; number: number }[] = [];
+  codons.forEach((codon, k) => {
+    if (codon.positions[1] >= lo && codon.positions[1] < hi) shown.push({ codon, number: firstNumber + k });
+  });
+  return shown;
+}
+
+/**
+ * A CDS protein drawn above its bar: amino-acid letters under the middle base
+ * of each codon, with (for the CDS itself) a ruler ticked at every codon and
+ * numbered at the first and every fifth. Stop codons get a red box.
+ */
+function ProteinTrack(props: {
+  codons: Codon[];
+  from: number;
+  to: number;
+  row: Row;
+  m: Metrics;
+  /** Top of the lane; the track fills ROW.aminoAcidHeight from here. */
+  y: number;
+  firstNumber: number;
+  ruler: boolean;
+  hoverCodon: HoveredCodon | null;
+  onCodonHover: (codon: HoveredCodon | null) => void;
+  selectedCodons: Codon[] | null;
+  source: string;
+}) {
+  const { codons, row, m, y, hoverCodon, onCodonHover, source } = props;
+  const shown = codonsInRow(codons, props.from, props.to, row, props.firstNumber);
+  if (shown.length === 0) return null;
+  const picked =
+    props.selectedCodons && props.selectedCodons[0] && codons.includes(props.selectedCodons[0])
+      ? new Set(props.selectedCodons)
+      : null;
+  const numberY = y + 5;
+  const rulerY = y + 12;
+  const letterY = y + 19.5;
+  const letterTop = y + 13;
+  const letterHeight = ROW.aminoAcidHeight - 14;
+  const aaFont = Math.min(12, Math.max(7, m.charWidth * 1.8));
+  const stopWidth = Math.min(12, 3 * m.charWidth - 1);
+  const centre = (c: Codon) => baseX(m, c.positions[1] - row.start) + m.charWidth / 2;
+  const centres = shown.map(({ codon }) => centre(codon));
+  // The ruler runs across the codons shown here, a tick at each.
+  const rulerPathD = props.ruler
+    ? `M ${Math.min(...centres) - 1.5 * m.charWidth} ${rulerY} H ${Math.max(...centres) + 1.5 * m.charWidth}` +
+      centres.map((x) => ` M ${x.toFixed(1)} ${rulerY - 3} V ${rulerY}`).join("")
+    : "";
+
+  return (
+    <>
+      {props.ruler && <path className="seq-protein-ruler" d={rulerPathD} />}
+      {shown.map(({ codon: c, number }, k) => {
+        const cx = centres[k];
+        const inRow = c.positions.filter((q) => q >= row.start && q < row.end);
+        const hx0 = baseX(m, Math.min(...inRow) - row.start);
+        const hx1 = baseX(m, Math.max(...inRow) - row.start) + m.charWidth;
+        const isHovered = hoverCodon?.codon === c;
+        const isPicked = picked?.has(c);
+        return (
+          <g key={k}>
+            <rect
+              className={`seq-aa-hit${isHovered ? " hovered" : ""}${isPicked ? " picked" : ""}`}
+              data-aa-source={source}
+              data-aa-index={number - props.firstNumber}
+              x={hx0 + 0.5}
+              y={letterTop}
+              width={hx1 - hx0 - 1}
+              height={letterHeight}
+              rx={2}
+              onPointerEnter={() => onCodonHover({ codon: c, number })}
+              onPointerLeave={() => onCodonHover(null)}
+            />
+            {props.ruler && (number === 1 || number % 5 === 0) && (
+              <text className="seq-protein-number" x={cx} y={numberY} textAnchor="middle" dy="0.35em">
+                {number}
+              </text>
+            )}
+            {c.aa === "*" && (
+              <rect
+                x={cx - stopWidth / 2}
+                y={letterTop + 0.5}
+                width={stopWidth}
+                height={letterHeight - 1}
+                rx={2}
+                fill="#e5383b"
+                pointerEvents="none"
+              />
+            )}
+            <text
+              className="seq-protein-aa"
+              style={{ fontSize: aaFont }}
+              x={cx}
+              y={letterY + (c.aa === "*" ? 1 : 0)}
+              fill={c.aa === "*" ? "#fff" : undefined}
+              textAnchor="middle"
+              dy="0.35em"
+            >
+              {c.aa}
+            </text>
+          </g>
+        );
+      })}
+    </>
   );
 }
 

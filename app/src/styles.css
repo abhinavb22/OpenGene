@@ -349,7 +349,7 @@ body,
   cursor: pointer;
 }
 .seq-feature-label {
-  font: 600 10.5px var(--font);
+  font: 600 14px var(--font);
   pointer-events: none;
 }
 
@@ -509,6 +509,38 @@ body,
 }
 .seq-aa {
   font: 700 11px var(--mono);
+  pointer-events: none;
+}
+.seq-protein-aa {
+  font-family: var(--sans, system-ui, sans-serif);
+  font-weight: 500;
+  fill: var(--text);
+  pointer-events: none;
+}
+.seq-protein-number {
+  font: 500 9px var(--sans, system-ui, sans-serif);
+  fill: var(--text);
+  pointer-events: none;
+}
+.seq-protein-ruler {
+  stroke: var(--muted);
+  stroke-width: 1;
+  fill: none;
+  pointer-events: none;
+}
+.seq-onward-line {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+.seq-onward-head {
+  fill: var(--muted);
+  pointer-events: none;
+}
+.seq-onward-label {
+  font-size: 11px;
+  fill: var(--muted);
   pointer-events: none;
 }
 .seq-orf {
@@ -714,6 +746,85 @@ body,
 .field-row {
   display: flex;
   gap: 12px;
+}
+/* Feature dialog: a feature in one or more segments (exons and the like). */
+.modal.feature-dialog {
+  width: 520px;
+}
+.field > span .segment-summary {
+  margin-left: 8px;
+  font-weight: 400;
+}
+.segment-summary output {
+  padding: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+.segment-preview {
+  width: 100%;
+  height: 46px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.segment-tick {
+  font-size: 10px;
+  fill: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.segment-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.segment-table th {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+  padding: 2px 4px;
+}
+.segment-table td {
+  padding: 2px 4px;
+}
+.segment-table td:first-child,
+.segment-table th:first-child {
+  width: 22px;
+  color: var(--muted);
+  text-align: right;
+}
+.segment-table input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.segment-table .segment-size {
+  width: 64px;
+  text-align: right;
+}
+.segment-table td:last-child {
+  width: 24px;
+}
+.segment-remove {
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.segment-remove:hover:not(:disabled) {
+  color: #e5383b;
+  background: var(--border);
+}
+.segment-remove:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.segment-buttons {
+  display: flex;
+  gap: 8px;
 }
 .field-hint {
   margin: -6px 0 0;
@@ -1155,6 +1266,14 @@ body,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.workspace-item-file {
+  font-size: 11.5px;
+  color: var(--muted);
+  opacity: 0.65;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .workspace-item-meta {
   font-size: 11.5px;
   color: var(--muted);
@@ -1353,7 +1472,7 @@ input.editable-name:focus {
   stroke-dasharray: 2 2;
 }
 .seq-site text {
-  font: 600 10.5px var(--font);
+  font: 600 14px var(--font);
   fill: var(--text);
 }
 .seq-site:not(.unique) text {
@@ -1373,7 +1492,7 @@ input.editable-name:focus {
   cursor: pointer;
 }
 .seq-primer-label {
-  font: 600 10.5px var(--font);
+  font: 600 14px var(--font);
   fill: var(--primer);
 }
 .seq-primer.active .seq-primer-label {
@@ -1870,7 +1989,7 @@ input.editable-name:focus {
   fill: var(--muted);
 }
 .trace-feature-label {
-  font: 9px var(--font);
+  font: 600 14px var(--font);
   pointer-events: none;
 }
 .trace-feature rect {
@@ -1960,50 +2079,44 @@ input.editable-name:focus {
 }
 .protocol-flow {
   position: relative;
-  display: flex;
-  align-items: flex-start;
-  padding: 20px 26px 40px;
-  width: max-content;
-  min-width: 100%;
+  /* Centred on the page while it fits; scrolls from its left edge once not. */
+  margin: 0 auto;
 }
-.protocol-column {
+/* A card and the + hanging under it, which is where the next step is added.
+   Where each one goes is worked out in ProtocolView and set inline. */
+.protocol-node {
+  position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  /* Columns keep their width however wide the chart grows: a squeezed column
-     would let the next one cover the + buttons standing in this one's gap. */
-  flex: 0 0 auto;
+  align-items: center;
+  width: 236px;
 }
-/* A card and the + that hangs off its right, which is where the next step is
-   added. The tail is wide enough for the line, the button and a gap after it. */
-.protocol-node {
-  display: flex;
-  align-items: flex-start;
-  flex: 0 0 auto;
-  width: 322px;
+/* The card's flex-basis is its width beside other cards; stacked over its +
+   it would set the height instead, so it is let go here. */
+.protocol-node > .protocol-card {
+  flex: none;
 }
 .protocol-tail {
   position: relative;
-  flex: 0 0 86px;
-  width: 86px;
   display: flex;
   justify-content: center;
-  padding-top: 15px;
+  padding-top: 12px;
 }
 .protocol-tail::before {
   content: "";
   position: absolute;
-  left: 0;
-  top: 28px;
-  width: 30px;
-  border-top: 1.5px solid var(--border);
+  left: 50%;
+  top: 0;
+  height: 12px;
+  border-left: 1.5px solid var(--border);
 }
-/* Where a design starts: a + under the sequences on the first level. */
+/* Where a design starts: a + at the end of the first row. */
 .protocol-start {
+  position: absolute;
   display: flex;
   justify-content: center;
   width: 236px;
-  padding-top: 2px;
+  padding-top: 14px;
 }
 .protocol-adder {
   position: relative;
@@ -2278,4 +2391,433 @@ input.editable-name:focus {
   margin: 0 0 2px;
   font-size: 12px;
   word-break: break-all;
+}
+
+/* The sequence view's right-click menu. */
+.context-menu .menu-item {
+  white-space: nowrap;
+}
+.context-menu .menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+  background: none;
+  color: var(--text);
+}
+
+/* Bases typed, pasted or added since the sequence was opened (not saved:
+   reopening the file shows them plainly), in a soft salmon. */
+.seq-bases.edited {
+  fill: #e8836f;
+}
+.seq-bases.complement.edited {
+  fill: #eda393;
+}
+@media (prefers-color-scheme: dark) {
+  .seq-bases.edited {
+    fill: #f4a594;
+  }
+  .seq-bases.complement.edited {
+    fill: #d98b7c;
+  }
+}
+
+/* The Sequencing tab: results stacked, each read with its alignment. */
+.sequencing-view {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sequencing-result {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sequencing-view .alignment-window {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+.sequencing-result > :not(.alignment-window) {
+  flex: none;
+  max-height: 30%;
+  overflow: auto;
+}
+.alignment-goto dt {
+  visibility: hidden;
+}
+
+/* Alignment window: a read against its sequence, Serial Cloner style. */
+.alignment-window {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  font-family: var(--font);
+  color: var(--text);
+  background: var(--bg);
+}
+.alignment-header {
+  padding: 12px 16px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.alignment-header h1 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.alignment-header .muted {
+  color: var(--muted);
+  font-weight: 400;
+}
+.alignment-text {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+  position: relative;
+  flex: 1;
+  overflow: auto;
+  padding: 12px 16px;
+  font: 13px var(--mono);
+}
+.alignment-probe,
+.aln-feature-lane {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.alignment-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.alignment-probe {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre;
+}
+.alignment-block {
+  margin: 0 0 30px;
+}
+.aln-line {
+  margin: 0;
+  font: inherit;
+  line-height: 1.85em;
+}
+.aln-gutter {
+  color: var(--muted);
+}
+.aln-middle {
+  line-height: 0.77em;
+  color: var(--muted);
+  opacity: 0.35;
+}
+.aln-feature-lane {
+  position: relative;
+  height: 20px;
+}
+.aln-line + .aln-feature-lane {
+  margin-top: 6px;
+}
+.aln-mismatch {
+  color: #b91c1c;
+  background: rgba(220, 38, 38, 0.14);
+  font-weight: 700;
+}
+.aln-feature {
+  position: absolute;
+  top: 0;
+  height: 17px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: 2px;
+  font: 600 14px/17px var(--font);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aln-feature.head-end {
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 0 100%);
+}
+.aln-feature.head-start {
+  clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%);
+}
+.aln-gap {
+  color: #b45309;
+  background: rgba(217, 119, 6, 0.16);
+}
+.alignment-empty {
+  padding: 24px;
+  color: var(--muted);
+}
+
+/* Linked sequencing reads */
+.sequencing-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.sequencing-bar select {
+  max-width: 60%;
+}
+.sequencing-bar .spacer {
+  flex: 1;
+}
+.modal.manage-reads {
+  width: 720px;
+  max-width: calc(100vw - 32px);
+}
+.manage-reads table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+.manage-reads th,
+.manage-reads td {
+  text-align: left;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+.manage-reads td:last-child {
+  text-align: right;
+}
+.manage-reads td .button {
+  flex: none;
+}
+
+.differences {
+  margin: 8px 12px 16px;
+}
+.differences summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.differences table {
+  border-collapse: collapse;
+  margin-top: 6px;
+}
+.differences th,
+.differences td {
+  text-align: left;
+  padding: 2px 14px 2px 0;
+}
+.differences tbody tr {
+  cursor: pointer;
+}
+.differences tbody tr:hover {
+  background: var(--hover, rgba(127, 127, 127, 0.15));
+}
+.read-warning {
+  margin: 4px 12px;
+  color: var(--warn, #d9a441);
+}
+.compact-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.info-button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+}
+.differences .mono {
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+/* Search (⌘F) in the sequence view */
+.find-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border, rgba(128, 128, 128, 0.3));
+  font-size: 12px;
+}
+.find-bar input[type="text"],
+.find-bar input:not([type]) {
+  width: 260px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+}
+.find-bar label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.find-count {
+  opacity: 0.75;
+  white-space: nowrap;
+}
+.seq-hit {
+  fill: rgba(250, 204, 21, 0.35);
+}
+.seq-hit-mismatch {
+  fill: rgba(229, 56, 59, 0.6);
+}
+
+.alignment-type {
+  font-weight: 400;
+  font-size: 13px;
+}
+.alignment-reference {
+  margin-left: 14px;
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.seq-bases.differs,
+.seq-bases.complement.differs {
+  fill: #e5383b;
+}
+
+
+/* ------------------------------------------------------------ sequence tabs */
+
+.doc-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 4px 8px 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  flex: none;
+}
+.doc-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  padding: 5px 6px 5px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  cursor: default;
+  user-select: none;
+}
+.doc-tab:hover {
+  color: var(--text);
+}
+.doc-tab.selected {
+  background: var(--bg);
+  color: var(--text);
+  border-color: var(--border);
+  margin-bottom: -1px;
+}
+.doc-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-tab-close {
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.doc-tab-close:hover {
+  background: var(--hover-row);
+}
+.doc-tabs { align-items: flex-end; }
+.doc-tabs-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 3px;
+}
+.doc-tabs-actions .button { padding-top: 3px; padding-bottom: 3px; }
+
+/* Controls on the pane header's right end line up with Open… above. */
+.pane-header { padding-right: 8px; }
+.pane-header .text-size { margin-right: 0; }
+.pane-header .text-size-info { min-width: 0; }
+
+.primer-boxes {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  align-content: start;
+}
+.primer-boxes.empty {
+  color: var(--muted);
+}
+.primer-box {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--bg);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.primer-box.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.primer-box-name {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.primer-box-seq {
+  display: block;
+  word-break: break-all;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+.primer-box dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+.primer-box dt {
+  color: var(--muted);
+}
+.primer-box dd {
+  margin: 0;
+}
+.primer-box-warn {
+  color: var(--muted);
+  font-size: 11.5px;
+  margin-top: 4px;
+}
+
+/* Linear map */
+.linear-map-container {
+  overflow-y: auto;
+}
+.linear-label {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.linear-primer-leader {
+  fill: none;
+  stroke-width: 0.8;
+  opacity: 0.7;
+}
+.linear-primer-name {
+  font-size: 11px;
+  fill: var(--primer-text);
+}
+.map-primer.active .linear-primer-name {
+  font-weight: 700;
 }

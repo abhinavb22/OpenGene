@@ -41,7 +41,7 @@ function setup(label: string) {
   const features = record.features.map((f, i) => (i === index ? { ...f, showTranslation: true } : f));
   openTestDoc({ ...record, features });
   useApp.setState({ view: "sequence", showComplement: true });
-  useWorkspace.setState({ seqFontSize: FONT });
+  useApp.setState({ seqFontSize: FONT });
   return render(<SequenceView />);
 }
 
@@ -179,7 +179,7 @@ describe("text size", () => {
     localStorage.clear();
     openTestDoc(record);
     useApp.setState({ view: "sequence" });
-    useWorkspace.setState({ seqFontSize: DEFAULT_FONT_SIZE });
+    useApp.setState({ seqFontSize: DEFAULT_FONT_SIZE });
     const { container, getByLabelText } = render(
       <>
         <TextSize />
@@ -189,7 +189,7 @@ describe("text size", () => {
     const rowStarts = () => [...container.querySelectorAll(".sequence-row")].slice(0, 2).map((r) => r.querySelector(".seq-position")!.textContent);
     const perRow = layoutAt(DEFAULT_FONT_SIZE).basesPerRow;
     expect(rowStarts()).toEqual(expectedStarts(DEFAULT_FONT_SIZE));
-    expect(container.querySelector(".text-size-info")!.textContent).toBe(`${DEFAULT_FONT_SIZE} px · ${perRow} bp/row`);
+    expect(container.querySelector(".text-size-info")!.textContent).toBe(`${DEFAULT_FONT_SIZE} px`);
 
     const row0 = container.querySelector(".sequence-row")!;
     const chunks = [...row0.querySelectorAll<SVGTextElement>(".seq-bases:not(.complement)")];
@@ -205,26 +205,26 @@ describe("text size", () => {
     // ⌘+ : bigger text, fewer bases; stops at the largest size.
     const sizes: number[] = [];
     for (let k = 0; k < 4; k++) {
-      act(() => useWorkspace.getState().stepTextSize(1));
-      sizes.push(useWorkspace.getState().seqFontSize);
+      act(() => useApp.getState().stepTextSize(1));
+      sizes.push(useApp.getState().seqFontSize);
     }
     expect(sizes).toEqual([15, 20, 24, 24]);
     expect(rowStarts()).toEqual(expectedStarts(24));
     expect(localStorage.getItem("opengene.fontSize")).toBe("24");
 
     // ⌘− back down to the smallest text.
-    for (let k = 0; k < 6; k++) act(() => useWorkspace.getState().stepTextSize(-1));
-    expect(useWorkspace.getState().seqFontSize).toBe(8);
+    for (let k = 0; k < 6; k++) act(() => useApp.getState().stepTextSize(-1));
+    expect(useApp.getState().seqFontSize).toBe(8);
     expect(rowStarts()).toEqual(expectedStarts(8));
 
     fireEvent.change(slider, { target: { value: "1" } });
-    expect(useWorkspace.getState().seqFontSize).toBe(DEFAULT_FONT_SIZE);
+    expect(useApp.getState().seqFontSize).toBe(DEFAULT_FONT_SIZE);
   });
 
   it("keeps the letters the same size in a narrow pane, and puts fewer bases on a row", () => {
     openTestDoc(record);
     useApp.setState({ view: "sequence" });
-    useWorkspace.setState({ seqFontSize: FONT });
+    useApp.setState({ seqFontSize: FONT });
     const shown = () => {
       const { container } = render(<SequenceView />);
       const row0 = container.querySelector(".sequence-row")!;

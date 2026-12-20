@@ -121,6 +121,10 @@ export function OverviewStrip({
                 onPointerEnter={() => hover(f.index)}
               >
                 <title>{`${feature.label || feature.kind} · ${spanText(feature, seqLen)}`}</title>
+                {f.gaps.map((g, i) => {
+                  const y = laneY(layout, f.lane) + OVERVIEW.laneHeight / 2;
+                  return <line key={`gap-${i}`} x1={g.x0} x2={g.x1} y1={y} y2={y} stroke={f.color} strokeWidth={1.5} />;
+                })}
                 {f.blocks.map((b, i) => (
                   <path key={i} d={blockPath(b, laneY(layout, f.lane), OVERVIEW.laneHeight)} fill={f.color} />
                 ))}

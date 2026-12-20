@@ -162,3 +162,10 @@ describe("primers in a row", () => {
     expect(rows[0].primerPieces).toEqual([{ index: 2, start: 60, end: 85, lane: 0 }]);
   });
 });
+
+describe("a first row that leaves room for an overhang", () => {
+  it("holds fewer bases, so the rows after it start where the columns say", () => {
+    const rows = buildRows([], 250, "linear", 100, { showComplement: true, directional: isDirectional, lead: 4 });
+    expect(rows.map((r) => [r.start, r.end, r.lead])).toEqual([[0, 96, 4], [96, 196, 0], [196, 250, 0]]);
+  });
+});

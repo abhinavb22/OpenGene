@@ -1,6 +1,8 @@
 // Mirrors the Rust types in crates/opengene-core/src/model.rs (serialised as
 // camelCase). Coordinates are 0-based and end-exclusive.
 
+import type { LinkedRead } from "./lib/reads";
+
 export type Topology = "linear" | "circular";
 export type Strand = "forward" | "reverse";
 
@@ -79,6 +81,12 @@ export interface SeqRecord {
    * writes the feature that marks the read and drops the trace itself.
    */
   traces?: AlignedTrace[];
+  /**
+   * Sequencing reads linked to this sequence. In a GenBank file each is a
+   * `misc_feature` marked `/opengene_type="seqres"`; the app takes them out
+   * of `features` when a file is opened and puts them back when it is saved.
+   */
+  reads?: LinkedRead[];
 }
 
 /** One reading per sample point for each of the four dyes. */

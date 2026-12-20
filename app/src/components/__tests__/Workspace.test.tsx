@@ -132,9 +132,9 @@ describe("workspace on screen", () => {
     expect(ws().activePane).toBe(0);
 
     // The tab folds the list away and back.
-    fireEvent.click(screen.getByRole("button", { name: /Workspace/ }));
+    fireEvent.click(screen.getByTitle("Hide the workspace list"));
     expect(screen.queryByRole("list", { name: "Sequences in this workspace" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Workspace/ }));
+    fireEvent.click(screen.getByTitle("Show the workspace list"));
     expect(screen.getByRole("list", { name: "Sequences in this workspace" })).toBeTruthy();
   });
 
@@ -144,26 +144,20 @@ describe("workspace on screen", () => {
     for (const d of ws().docs) d.store.setState({ view: "sequence" });
     render(<WorkspacePanel />);
 
+    // Workflows are made from the toolbar's Workflow button; the list shows them.
     act(() => {
-      fireEvent.click(screen.getByRole("button", { name: "+ New workflow" }));
+      ws().newWorkflow("");
     });
     const list = screen.getByRole("list", { name: "Workflows in this workspace" });
     expect(within(list).getByText("Workflow 1")).toBeTruthy();
-    // The box is ready for the next name, numbered past the one just made.
-    expect((screen.getByLabelText("Name for a new workflow") as HTMLInputElement).placeholder).toBe("Workflow 2");
     expect(within(list).getByText("empty")).toBeTruthy();
     // A new workflow is shown at once.
     expect(ws().workspaceView).toBe("flow");
     expect(ws().activeWorkflow).not.toBeNull();
-
-    // A name typed into the box is used instead, and the box clears.
-    const box = screen.getByLabelText("Name for a new workflow") as HTMLInputElement;
-    fireEvent.change(box, { target: { value: "  pRS416 build  " } });
     act(() => {
-      fireEvent.keyDown(box, { key: "Enter" });
+      ws().newWorkflow("  pRS416 build  ");
     });
     expect(within(list).getByText("pRS416 build")).toBeTruthy();
-    expect(box.value).toBe("");
 
     // Clicking a sequence comes back to the panes.
     const sequences = screen.getByRole("list", { name: "Sequences in this workspace" });
@@ -219,7 +213,8 @@ describe("workspace on screen", () => {
   it("removes a sequence from the list", () => {
     ws().addDocument(file("Alpha"));
     ws().addDocument(file("Beta"));
-    for (const d of ws().docs) d.store.setState({ view: "sequence" });
+    // Not edited (opening a plasmid lays it out from its origin, which counts as an edit), so no confirm.
+    for (const d of ws().docs) d.store.setState({ view: "sequence", edited: false });
     render(<WorkspacePanel />);
     act(() => {
       fireEvent.click(screen.getByRole("button", { name: "Remove Alpha from the workspace" }));

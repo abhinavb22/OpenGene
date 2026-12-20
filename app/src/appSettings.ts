@@ -15,19 +15,29 @@ export interface AppSettings {
   orientToOri: boolean;
   /** Offer to write a record of each PCR, digest and ligation. */
   saveSteps: boolean;
+  /** Add an Insertion-N feature over every run of bases typed, pasted or added. */
+  insertionFeatures: boolean;
   /**
    * The process file every step is added to, if the user keeps one: a single
    * Markdown document holding the whole scheme, a step at a time. Null means
    * each step is saved on its own, wherever the save dialog is pointed.
    */
   processFile: string | null;
+  /**
+   * How a sequencing read linked to a sequence is written in its GenBank file:
+   * `compact` keeps only the differences from the sequence (a CIGAR), `full`
+   * also writes every base of the read, which other programs can read directly.
+   */
+  readStorage: "compact" | "full";
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   startAtOri: true,
   orientToOri: true,
   saveSteps: false,
+  insertionFeatures: true,
   processFile: null,
+  readStorage: "compact",
 };
 
 function stored(): AppSettings {
@@ -39,7 +49,9 @@ function stored(): AppSettings {
       startAtOri: flag(saved.startAtOri, DEFAULT_APP_SETTINGS.startAtOri),
       orientToOri: flag(saved.orientToOri, DEFAULT_APP_SETTINGS.orientToOri),
       saveSteps: flag(saved.saveSteps, DEFAULT_APP_SETTINGS.saveSteps),
+      insertionFeatures: flag(saved.insertionFeatures, DEFAULT_APP_SETTINGS.insertionFeatures),
       processFile: typeof saved.processFile === "string" ? saved.processFile : null,
+      readStorage: saved.readStorage === "full" ? "full" : "compact",
     };
   } catch {
     return DEFAULT_APP_SETTINGS;
@@ -58,7 +70,9 @@ function settingsOf(state: AppSettings): AppSettings {
     startAtOri: state.startAtOri,
     orientToOri: state.orientToOri,
     saveSteps: state.saveSteps,
+    insertionFeatures: state.insertionFeatures,
     processFile: state.processFile,
+    readStorage: state.readStorage,
   };
 }
 

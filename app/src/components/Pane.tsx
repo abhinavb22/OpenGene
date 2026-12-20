@@ -1,17 +1,26 @@
+import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { chooseAndAdd } from "../api";
+import { chooseAndAdd, windowKind } from "../api";
+import { AddToWorkspace } from "./AddToWorkspace";
+import { TextSize } from "./Toolbar";
 import { DocContext, useDoc, useDocStore, useWorkspace, type View } from "../store";
 import { PlasmidMap } from "./PlasmidMap";
+import { LinearMap } from "./LinearMap";
 import { SequenceView } from "./SequenceView";
 import { TraceView } from "./TraceView";
+import { SequencingView } from "./SequencingView";
 import { SideTools } from "./SideTools";
 import { FeatureDialog } from "./FeatureDialog";
 import { PrimerDialog } from "./PrimerDialog";
+import { BottomStrandDialog } from "./BottomStrandDialog";
+import { ManageReadsDialog } from "./ManageReadsDialog";
+import { ReadsWarningDialog } from "./ReadsWarningDialog";
 
 const TABS: { id: View; label: string; shortcut: string }[] = [
   { id: "map", label: "Map", shortcut: "⌘1" },
   { id: "sequence", label: "Sequence", shortcut: "⌘2" },
   { id: "trace", label: "Trace", shortcut: "⌘3" },
+  { id: "sequencing", label: "Alignments", shortcut: "⌘4" },
 ];
 
 /**
@@ -47,11 +56,13 @@ function PaneContent({ number }: { number: number | null }) {
   const doc = useDoc((s) => s.doc);
   const view = useDoc((s) => s.view);
   const edited = useDoc((s) => s.edited);
-  const showComplement = useDoc((s) => s.showComplement);
+  const hasSequencing = useDoc((s) => !!s.doc.record.reads?.length);
+  const bottomStrandDialog = useDoc((s) => s.bottomStrandDialog);
   const featureDialog = useDoc((s) => s.featureDialog);
   const primerDialog = useDoc((s) => s.primerDialog);
-  const { setView, toggleComplement } = store.getState();
+  const { setView } = store.getState();
   const { name, definition } = doc.record;
+  const [managing, setManaging] = useState(false);
   const hasTrace = !!doc.record.trace || !!doc.record.traces?.length;
 
   return (
@@ -67,8 +78,8 @@ function PaneContent({ number }: { number: number | null }) {
           </div>
         </div>
         <nav className="tabs" role="tablist">
-          {/* The Trace tab is only there when there is a trace to show. */}
-          {TABS.filter((t) => t.id !== "trace" || hasTrace).map((t) => (
+          {/* The Trace and Sequencing tabs are only there when there is something to show. */}
+          {TABS.filter((t) => (t.id !== "trace" || hasTrace) && (t.id !== "sequencing" || hasSequencing)).map((t) => (
             <button
               key={t.id}
               role="tab"
@@ -82,25 +93,25 @@ function PaneContent({ number }: { number: number | null }) {
           ))}
         </nav>
         <div className="pane-header-side right">
-          {view === "sequence" && (
-            <label className="toggle">
-              <input type="checkbox" checked={showComplement} onChange={toggleComplement} />
-              Both strands
-            </label>
+          {view === "sequencing" ? (
+            <button type="button" className="button" onClick={() => setManaging(true)}>
+              Manage Alignments…
+            </button>
+          ) : (
+            windowKind === "sequence" && (view === "map" || view === "sequence") && <AddToWorkspace />
           )}
+          <TextSize />
         </div>
       </div>
       <div className="pane-body">
         <SideTools />
         <div className="viewer">
-          {view === "trace" && hasTrace ? (
+          {view === "sequencing" && hasSequencing ? (
+            <SequencingView />
+          ) : view === "trace" && hasTrace ? (
             <TraceView />
           ) : view === "map" ? (
-            doc.record.topology === "circular" ? (
-              <PlasmidMap />
-            ) : (
-              <div className="empty-note">The linear map is not built yet. Use the Sequence tab for linear sequences.</div>
-            )
+            doc.record.topology === "circular" ? <PlasmidMap /> : <LinearMap />
           ) : (
             <SequenceView />
           )}
@@ -108,6 +119,9 @@ function PaneContent({ number }: { number: number | null }) {
       </div>
       {featureDialog && <FeatureDialog key={JSON.stringify(featureDialog)} />}
       {primerDialog && <PrimerDialog key={JSON.stringify(primerDialog)} />}
+      {bottomStrandDialog && <BottomStrandDialog at={bottomStrandDialog.at} />}
+      {managing && <ManageReadsDialog onClose={() => setManaging(false)} />}
+      <ReadsWarningDialog />
     </>
   );
 }

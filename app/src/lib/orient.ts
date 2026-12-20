@@ -25,8 +25,13 @@ export function findOri(record: SeqRecord): { feature: Feature; index: number } 
     })
     .filter(({ feature }) => featureArcs(feature, record.sequence.length).length > 0);
   if (!candidates.length) return null;
-  // A file can name more than one; take the first one along the sequence.
-  return candidates.sort((a, b) => start(a.feature) - start(b.feature))[0];
+  // A file can name more than one (a shuttle vector carries a yeast and a
+  // bacterial ori). Pick by name, which re-orienting cannot change, so the
+  // same ori wins every time the file is opened; position only breaks ties.
+  const name = (f: Feature) => (f.label ?? "").trim().toLowerCase();
+  return candidates.sort(
+    (a, b) => name(a.feature).localeCompare(name(b.feature)) || start(a.feature) - start(b.feature),
+  )[0];
 }
 
 function start(feature: Feature): number {

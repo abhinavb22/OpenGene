@@ -10,7 +10,7 @@ import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { stepText, type Step } from "./lib/steps";
 import { stepDocName, stepMarkdown } from "./lib/stepDoc";
 import { protocolDocName, protocolMarkdown } from "./lib/protocolDoc";
-import { protocolJson } from "./lib/protocolFile";
+import { PROTOCOL_FORMAT, parseProtocolFile, protocolJson } from "./lib/protocolFile";
 import { processAddition, processDocName, stepsIn } from "./lib/processDoc";
 import {
   downloadName,
@@ -22,10 +22,12 @@ import {
   type SeqKind,
 } from "./lib/sgd";
 import { appSettings, useAppSettings } from "./appSettings";
-import type { Catalogue, Protocol, ProtocolRun } from "./lib/protocol";
+import { mergeReads } from "./lib/reads";
+import { WORKSPACE_FORMAT, buildWorkspaceFile, parseWorkspaceFile, remapWorkflow } from "./lib/workspaceFile";
+import { runOrder, type Catalogue, type Protocol, type ProtocolRun } from "./lib/protocol";
 import { useWorkspace } from "./store";
 import type { DocStore } from "./store";
-import type { Alignment, OpenedFile, SeqRecord } from "./types";
+import type { Alignment, Feature, OpenedFile, SeqRecord } from "./types";
 
 export const inDesktopApp = "__TAURI_INTERNALS__" in window;
 
@@ -42,7 +44,7 @@ export const windowLabel: string = inDesktopApp
  */
 export const windowKind: "sequence" | "workspace" = windowLabel.startsWith("workspace-") ? "workspace" : "sequence";
 
-const SEQUENCE_EXTENSIONS = ["gb", "gbk", "genbank", "gbff", "fa", "fasta", "fna", "fas", "ab1"];
+const SEQUENCE_EXTENSIONS = ["gb", "gbk", "genbank", "gbff", "fa", "fasta", "fna", "fas", "dna", "ab1"];
 export const TRACE_EXTENSIONS = ["ab1"];
 
 /** Open a file into the workspace and show it. Returns false if it could not be read. */
@@ -68,6 +70,60 @@ export async function alignTrace(record: SeqRecord, read: string): Promise<Align
   });
 }
 
+/** File types a sequencing result can come in: Sanger traces, Nanopore FASTA/FASTQ, or a GenBank of the consensus. */
+export const READ_EXTENSIONS = ["ab1", "fa", "fasta", "fna", "fas", "fastq", "fq", "gb", "gbk", "genbank", "dna"];
+
+/** What an alignment window shows. */
+export interface AlignmentView {
+  referenceName: string;
+  reference: string;
+  readName: string;
+  read: string;
+  alignment: Alignment;
+  /** Which program placed the read. */
+  aligner: string;
+  /** The sequence's features, drawn under it in the alignment. */
+  features?: Feature[];
+}
+
+/** Asks for a sequencing result file and reads every record in it. */
+export async function chooseReadRecords(): Promise<{ path: string; records: SeqRecord[] } | null> {
+  if (!inDesktopApp) return null;
+  const path = await open({ multiple: false, filters: [{ name: "Sequencing result", extensions: READ_EXTENSIONS }] });
+  if (typeof path !== "string") return null;
+  try {
+    return { path, records: await invoke<SeqRecord[]>("read_all_records", { path }) };
+  } catch (err) {
+    useWorkspace.getState().setError(`Could not open ${path.split(/[\\/]/).pop()}: ${String(err)}`);
+    return null;
+  }
+}
+
+/** A file's date for a linked read: when it was created, or last changed where the filesystem keeps no creation time. */
+export async function readFileDate(path: string): Promise<{ date: string; kind: "created" | "modified" }> {
+  try {
+    const d = await invoke<{ created: number | null; modified: number | null }>("file_dates", { path });
+    if (d.created != null) return { date: new Date(d.created).toISOString(), kind: "created" };
+    if (d.modified != null) return { date: new Date(d.modified).toISOString(), kind: "modified" };
+  } catch {
+    // Falls through to now: the date can be edited in the dialog.
+  }
+  return { date: new Date().toISOString(), kind: "modified" };
+}
+
+/** Opens a window with one read aligned to its sequence. */
+export async function openAlignmentWindow(view: AlignmentView): Promise<void> {
+  if (!inDesktopApp) return;
+  await invoke("open_alignment_window", { title: `${view.readName} → ${view.referenceName}`, alignment: view });
+}
+
+/** In an alignment window: what it was opened to show. */
+export async function takeAlignmentView(): Promise<AlignmentView | null> {
+  if (!inDesktopApp) return null;
+  const init = await invoke<{ alignment?: AlignmentView | null }>("take_window_init");
+  return init.alignment ?? null;
+}
+
 /** Opens a trace file chosen by the user, without putting it in a window. */
 export async function chooseTraceFile(): Promise<OpenedFile | null> {
   if (!inDesktopApp) return null;
@@ -86,22 +142,13 @@ export async function addPaths(paths: string[]): Promise<void> {
   for (const path of paths) await openPath(path);
 }
 
-/** Each file in a sequence window of its own. */
-async function openInNewWindows(paths: string[]): Promise<void> {
-  for (const path of paths) await invoke("new_window", { kind: "sequence", paths: [path], docs: [] });
-}
-
 /**
  * Open files "directly" (Open…, Finder, dropping on a sequence window): each
- * becomes a sequence window. An empty sequence window takes the first one.
+ * becomes a tab in this window.
  */
 export async function openFiles(paths: string[]): Promise<void> {
-  if (!paths.length) return;
-  const empty = windowKind === "sequence" && useWorkspace.getState().docs.length === 0;
-  if (empty) {
-    await openPath(paths[0]);
-    await openInNewWindows(paths.slice(1));
-  } else await openInNewWindows(paths);
+  // Every file becomes a tab of this window, sequence window or workspace alike.
+  await addPaths(paths);
 }
 
 /**
@@ -127,7 +174,7 @@ export async function saveDoc(store: DocStore, { saveAs = false } = {}): Promise
   }
   if (!path) return;
   try {
-    const fileName = await invoke<string>("save_sequence_file", { path, record: doc.record });
+    const fileName = await invoke<string>("save_sequence_file", { path, record: mergeReads(doc.record) });
     markSaved(path, fileName);
     workspace.showNotice(`Saved ${fileName}`);
   } catch (err) {
@@ -169,6 +216,237 @@ export async function saveProtocol(
   } catch (err) {
     workspace.setError(String(err));
   }
+}
+
+/** Reads a workflow saved as JSON into a new workflow of this workspace. */
+export async function loadProtocol(): Promise<void> {
+  const workspace = useWorkspace.getState();
+  if (!inDesktopApp) {
+    workspace.showNotice("Loading a workflow needs the desktop app.");
+    return;
+  }
+  const path = (await open({
+    title: "Load workflow",
+    multiple: false,
+    filters: [{ name: "OpenGene workflow", extensions: ["json"] }],
+  })) as string | null;
+  if (!path) return;
+  try {
+    loadProtocolText(path, await invoke<string>("read_text_file", { path }));
+  } catch (err) {
+    workspace.setError(String(err instanceof Error ? err.message : err));
+  }
+}
+
+/** Puts a workflow file's text into a new workflow of this window. Throws if it is not one. */
+function loadProtocolText(path: string, text: string): void {
+  const workspace = useWorkspace.getState();
+  const loaded = parseProtocolFile(text);
+  const missing: string[] = [];
+  const steps = loaded.protocol.steps.map((step) => {
+    const from = loaded.sources[step.id];
+    if (!from) return step;
+    // Use the sequence if it is already open here; otherwise open the one the file carried.
+    const found = useWorkspace
+      .getState()
+      .docs.find((d) => {
+        const r = d.store.getState().doc.record;
+        return r.name === from.name && (!from.record || r.sequence === from.record.sequence);
+      });
+    if (found) return { ...step, source: String(found.id) };
+    if (!from.record) {
+      missing.push(from.name || "a sequence");
+      return step;
+    }
+    const id = useWorkspace
+      .getState()
+      .addDocument({ path: "", fileName: `${from.record.name}.gb`, record: from.record, recordCount: 1 });
+    return { ...step, source: String(id) };
+  });
+  const fileTitle = (path.split(/[\\/]/).pop() ?? "").replace(/\.json$/i, "");
+  useWorkspace.getState().newWorkflow(loaded.title || fileTitle || undefined);
+  useWorkspace.getState().setProtocol({ steps });
+  workspace.showNotice(
+    missing.length
+      ? `Loaded ${loaded.title || fileTitle}; open ${missing.join(", ")} and choose it in the Sequence step.`
+      : `Loaded ${loaded.title || fileTitle}`,
+  );
+}
+
+/** Saves everything in this workspace (sequences, primers, workflows) as one JSON file. */
+export async function saveWorkspace(): Promise<void> {
+  const ws = useWorkspace.getState();
+  if (!inDesktopApp) {
+    ws.showNotice("Saving a workspace needs the desktop app.");
+    return;
+  }
+  const name = ws.windowName ?? defaultWorkspaceName;
+  const path = await save({
+    title: "Save workspace",
+    defaultPath: `${name.replace(/[\\/:*?"<>|]+/g, "_")}.json`,
+    filters: [{ name: "OpenGene workspace", extensions: ["json"] }],
+  });
+  if (!path) return;
+  try {
+    const file = buildWorkspaceFile({
+      name,
+      docs: ws.docs.map((d) => {
+        const s = d.store.getState();
+        return { id: d.id, fileName: s.doc.fileName, edited: s.edited, record: s.doc.record };
+      }),
+      workflows: ws.workflows,
+    });
+    const fileName = await invoke<string>("save_text_file", { path, text: JSON.stringify(file, null, 2) });
+    ws.showNotice(`Saved workspace ${fileName}`);
+  } catch (err) {
+    ws.setError(String(err));
+  }
+}
+
+/** Workspace files opened in this window, so the same one is not opened twice. */
+const openedWorkspaces = new Set<string>();
+
+/** Opens a saved workspace file chosen by the user (File → Open Workspace…). */
+export async function openWorkspace(): Promise<void> {
+  const ws = useWorkspace.getState();
+  if (!inDesktopApp) {
+    ws.showNotice("Opening a workspace needs the desktop app.");
+    return;
+  }
+  const path = (await open({
+    title: "Open workspace",
+    multiple: false,
+    filters: [{ name: "OpenGene workspace", extensions: ["json"] }],
+  })) as string | null;
+  if (path) await openWorkspacePath(path);
+}
+
+/** True when this window holds nothing: no sequences and no workflows. */
+function windowIsEmpty(): boolean {
+  const s = useWorkspace.getState();
+  return s.docs.length === 0 && s.workflows.length === 0;
+}
+
+/**
+ * A workspace file goes into this window only when it is an empty workspace
+ * window; otherwise it gets a workspace window of its own, as a new native
+ * tab of this one on macOS.
+ */
+async function openWorkspacePath(path: string): Promise<void> {
+  if (windowKind === "workspace" && windowIsEmpty()) return loadWorkspacePath(path);
+  try {
+    await invoke("new_window", { kind: "workspace", paths: [], docs: [], name: null, workspace: path, asTab: true });
+  } catch (err) {
+    useWorkspace.getState().setError(String(err));
+  }
+}
+
+/** Reads a saved workspace file into this window: its sequences, primers and workflows. */
+async function loadWorkspacePath(path: string): Promise<void> {
+  const ws = useWorkspace.getState();
+  // Forget the record once the workspace has been emptied, so it can be reopened.
+  if (useWorkspace.getState().docs.length === 0 && useWorkspace.getState().workflows.length === 0) openedWorkspaces.clear();
+  if (openedWorkspaces.has(path)) {
+    ws.showNotice("That workspace is already open.");
+    return;
+  }
+  try {
+    const file = parseWorkspaceFile(await invoke<string>("read_text_file", { path }));
+    const ids = new Map<number, number>();
+    let newSeqs = 0;
+    let newFlows = 0;
+    for (const s of file.sequences) {
+      // Already open (opened from this same workspace before): reuse it.
+      const dup = useWorkspace.getState().docs.find((d) => {
+        const st = d.store.getState().doc;
+        return st.fileName === s.fileName && st.record.name === s.record.name && st.record.sequence === s.record.sequence;
+      });
+      if (dup) {
+        ids.set(s.id, dup.id);
+        continue;
+      }
+      newSeqs++;
+      const id = useWorkspace.getState().addDocument({ path: "", fileName: s.fileName, record: s.record, recordCount: 1 });
+      ids.set(s.id, id);
+      if (s.edited) useWorkspace.getState().docs.find((d) => d.id === id)?.store.setState({ edited: true });
+    }
+    for (const w of file.workflows) {
+      const m = remapWorkflow(w, ids);
+      const now = useWorkspace.getState();
+      if (now.workflows.some((x) => x.name === m.name && JSON.stringify(x.protocol) === JSON.stringify(m.protocol))) continue;
+      newFlows++;
+      const id = now.newWorkflow(m.name);
+      now.setProtocol(m.protocol);
+      if (m.outputs) now.setWorkflowOutputs(id, m.outputs);
+    }
+    openedWorkspaces.add(path);
+    const after = useWorkspace.getState();
+    after.setWorkspaceView("panes");
+    if (file.name && !after.windowName) renameWorkspace(file.name);
+    if (newSeqs === 0 && newFlows === 0) {
+      after.showNotice(`${file.name ?? "This workspace"} is already open.`);
+      return;
+    }
+    after.showNotice(
+      `Opened ${file.name ?? "workspace"}: ${newSeqs} sequence${newSeqs === 1 ? "" : "s"}, ` +
+        `${newFlows} workflow${newFlows === 1 ? "" : "s"}`,
+    );
+  } catch (err) {
+    ws.setError(String(err instanceof Error ? err.message : err));
+  }
+}
+
+/**
+ * Runs a workflow from start to end and puts every sequence it made in the
+ * workspace: the intermediates and the end products alike. Running again
+ * replaces what the last run made.
+ */
+export function runWorkflow(workflowId: number, protocol: Protocol, run: ProtocolRun): void {
+  const ws = useWorkspace.getState();
+  const workflow = ws.workflows.find((w) => w.id === workflowId);
+  if (!workflow) return;
+  const before = { panes: ws.panes, activePane: ws.activePane };
+
+  // Take out what the last run made, unless it has been edited since.
+  const kept = new Set<number>();
+  for (const id of Object.values(workflow.outputs ?? {})) {
+    const doc = ws.docs.find((d) => d.id === id);
+    if (!doc) continue;
+    if (doc.store.getState().edited) kept.add(id);
+    else useWorkspace.getState().removeDocument(id);
+  }
+
+  const outputs: Record<string, number> = {};
+  const order = runOrder(protocol) ?? [];
+  let added = 0;
+  for (const stepId of order) {
+    const step = protocol.steps.find((s) => s.id === stepId);
+    const record = run.results[stepId]?.record;
+    if (!step || step.kind === "source" || !record) continue;
+    outputs[stepId] = useWorkspace
+      .getState()
+      .addDocument({ path: "", fileName: `${record.name}.gb`, record, recordCount: 1 });
+    added++;
+  }
+  // Making sequences must not shuffle what the panes were showing.
+  const now = useWorkspace.getState();
+  const stillThere = (id: number | null) => id === null || now.docs.some((d) => d.id === id);
+  useWorkspace.setState({
+    panes: before.panes.map((id) => (stillThere(id) ? id : null)),
+    activePane: before.activePane,
+  });
+  useWorkspace.getState().setWorkflowOutputs(workflowId, outputs);
+
+  const failed = run.failed.length;
+  useWorkspace
+    .getState()
+    .showNotice(
+      run.cyclic
+        ? "These steps feed one another in a loop, so nothing ran."
+        : `Ran ${order.length} step${order.length === 1 ? "" : "s"}: ${added} sequence${added === 1 ? "" : "s"} added to the workspace` +
+            (failed ? `; ${failed} step${failed === 1 ? "" : "s"} could not run.` : ".") +
+            (kept.size ? ` ${kept.size} edited earlier result${kept.size === 1 ? " was" : "s were"} kept.` : ""),
+    );
 }
 
 /**
@@ -246,21 +524,54 @@ function suggestedGenBankPath(doc: OpenedFile): string {
 }
 
 async function choosePaths(): Promise<string[]> {
+  // The macOS panel merges every filter into one allow-list and ignores "*",
+  // so a file with no or an unknown extension is greyed out. Files are read
+  // by content (detect_format), so on macOS offer every file.
+  const isMac = /Mac/.test(navigator.userAgent);
   const paths = await open({
     multiple: true,
     directory: false,
-    filters: [
-      { name: "Sequence files", extensions: SEQUENCE_EXTENSIONS },
-      { name: "All files", extensions: ["*"] },
-    ],
+    filters: isMac
+      ? undefined
+      : [
+          { name: "Sequences, workflows and workspaces", extensions: [...SEQUENCE_EXTENSIONS, "json"] },
+          { name: "Sequence files", extensions: SEQUENCE_EXTENSIONS },
+          { name: "All files", extensions: ["*"] },
+        ],
   });
   return paths ? (Array.isArray(paths) ? paths : [paths]) : [];
 }
 
-/** File → Open…: sequence windows. */
+/**
+ * Open…: sequences become tabs of this window, a workflow file becomes a
+ * workflow here, and a workspace file opens as its own workspace (here only
+ * if this is an empty workspace window).
+ */
 export async function chooseAndOpen(): Promise<void> {
   if (!inDesktopApp) return openDevSample();
-  await openFiles(await choosePaths());
+  const sequences: string[] = [];
+  for (const path of await choosePaths()) {
+    if (!/\.json$/i.test(path)) {
+      sequences.push(path);
+      continue;
+    }
+    try {
+      const text = await invoke<string>("read_text_file", { path });
+      const format = (() => {
+        try {
+          return (JSON.parse(text) as { format?: unknown } | null)?.format;
+        } catch {
+          return undefined;
+        }
+      })();
+      if (format === WORKSPACE_FORMAT) await openWorkspacePath(path);
+      else if (format === PROTOCOL_FORMAT) loadProtocolText(path, text);
+      else throw new Error(`${path.split(/[\\/]/).pop()} is not an OpenGene workspace or workflow file.`);
+    } catch (err) {
+      useWorkspace.getState().setError(String(err instanceof Error ? err.message : err));
+    }
+  }
+  await openFiles(sequences);
 }
 
 // ------------------------------------------------- Fetching from a database
@@ -343,11 +654,11 @@ export async function newWorkspaceWith(doc: OpenedFile, name?: string): Promise<
 }
 
 /**
- * Show a sequence OpenGene made itself — a PCR product — in a window of its
- * own. It has no file behind it until it is saved.
+ * Show a sequence OpenGene made itself — a PCR product — as a new tab (from a workspace, in a window of its own). It has no file behind it until it is saved.
  */
 export async function openInNewWindow(doc: OpenedFile): Promise<void> {
-  if (inDesktopApp) await invoke("new_window", { kind: "sequence", paths: [], docs: [doc] });
+  // A sequence window keeps it as another tab; a workspace opens it in a window of its own.
+  if (inDesktopApp && windowKind === "workspace") await invoke("new_window", { kind: "sequence", paths: [], docs: [doc] });
   else useWorkspace.getState().addDocument(doc);
 }
 
@@ -386,11 +697,14 @@ export async function connectDesktop(onMenu: (id: string) => void): Promise<() =
     }),
   ]);
   // What this window was opened with.
-  const init = await invoke<{ paths: string[]; docs: OpenedFile[]; name: string | null }>("take_window_init");
+  const init = await invoke<{ paths: string[]; docs: OpenedFile[]; name: string | null; workspace: string | null }>(
+    "take_window_init",
+  );
   useWorkspace.getState().setWindowName(init.name);
   for (const doc of init.docs) useWorkspace.getState().addDocument(doc);
   if (windowKind === "workspace") await addPaths(init.paths);
   else await openFiles(init.paths);
+  if (init.workspace && windowKind === "workspace") await loadWorkspacePath(init.workspace);
   if (windowLabel === "main") await openPending(); // files from Finder or the command line
   return () => unlisten.forEach((u) => u());
 }

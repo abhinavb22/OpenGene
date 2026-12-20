@@ -159,6 +159,26 @@ export function featureArcs(feature: Feature, seqLen: number): Arc[] {
   }));
 }
 
+/**
+ * The gaps between a feature's pieces (introns, say), each from the end of one
+ * piece to the start of the next in the feature's own order. `end` may exceed
+ * the sequence length for a gap across the origin. Pieces that only meet at
+ * the origin are one piece, with no gap.
+ */
+export function featureGaps(feature: Feature, seqLen: number): { start: number; end: number }[] {
+  const spans = feature.location.spans.filter((s) => s.end > s.start);
+  const ordered = feature.strand === "reverse" ? [...spans].reverse() : spans;
+  const gaps: { start: number; end: number }[] = [];
+  for (let i = 1; i < ordered.length; i++) {
+    const prev = ordered[i - 1];
+    const cur = ordered[i];
+    if (prev.end === seqLen && cur.start === 0) continue;
+    if (cur.start === prev.end) continue;
+    gaps.push({ start: prev.end, end: cur.start < prev.end ? cur.start + seqLen : cur.start });
+  }
+  return gaps;
+}
+
 /** A LOCUS name the GenBank writer can use: no spaces, nothing exotic. */
 export function tidyName(text: string): string {
   return text.trim().replace(/[^A-Za-z0-9_.-]+/g, "_").replace(/^_|_$/g, "");

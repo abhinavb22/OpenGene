@@ -61,14 +61,13 @@ describe("ligating", () => {
     expect((back.sequence + back.sequence).includes(plasmid.sequence.slice(0, 200))).toBe(true);
   });
 
-  it("makes a feature whole again when its two pieces come back together", () => {
+  it("does not bring back a feature the cut disrupted", () => {
     const fragments = digest(plasmid, [enzyme("EcoRI")]);
     const back = ligations(fragments.map((f) => f.record)).find(
       (p) => p.circular && p.sequence.length === plasmid.sequence.length,
     )!;
     const across = back.record.features.filter((f) => f.label === "across");
-    expect(across).toHaveLength(1);
-    expect(across[0].location.spans.every((s) => !s.partialStart && !s.partialEnd)).toBe(true);
+    expect(across).toHaveLength(0);
     const inside = back.record.features.filter((f) => f.label === "inside");
     expect(inside).toHaveLength(1);
   });

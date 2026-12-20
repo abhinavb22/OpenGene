@@ -55,9 +55,21 @@ describe("finding the ori", () => {
     expect(findOri(record())).toBeNull();
   });
 
-  it("takes the first one when a file names several", () => {
+  it("takes the first by position when several share a name", () => {
     const r = record({ features: [feature(400, 500, "ori"), feature(100, 200, "ori")] });
     expect(findOri(r)!.feature.location.spans[0].start).toBe(100);
+  });
+
+  it("takes the first by name when several are named differently, wherever they sit", () => {
+    const r = record({ features: [feature(100, 200, "pMB1 ori", "forward", "rep_origin"), feature(400, 500, "CEN/ARS ori", "forward", "rep_origin")] });
+    expect(findOri(r)!.feature.label).toBe("CEN/ARS ori");
+  });
+
+  it("keeps the same ori after orienting a plasmid with two", () => {
+    const r = record({ features: [feature(100, 200, "ori"), feature(400, 500, "f1 ori", "reverse", "rep_origin")] });
+    const once = orientToOri(r, on);
+    const twice = orientToOri(once.record, on);
+    expect(twice.record).toBe(once.record);
   });
 });
 

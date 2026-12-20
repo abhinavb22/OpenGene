@@ -84,6 +84,14 @@ export function newStep(kind: StepKind, inputs: string[] = []): Step {
   return step;
 }
 
+/** Makes sure new steps never take an id a loaded protocol already uses. */
+export function reserveStepIds(protocol: Protocol): void {
+  for (const s of protocol.steps) {
+    const n = /^step-(\d+)$/.exec(s.id);
+    if (n) counter = Math.max(counter, Number(n[1]));
+  }
+}
+
 export function addStep(protocol: Protocol, step: Step): Protocol {
   return { steps: [...protocol.steps, step] };
 }
@@ -157,6 +165,70 @@ export function levels(protocol: Protocol): Map<string, number> {
     depth.set(id, inputs.length ? Math.max(...inputs) + 1 : 0);
   }
   return depth;
+}
+
+/** Where a step sits on the chart: its row, top to bottom, and its column. */
+export interface Placement {
+  row: number;
+  /** May fall between whole columns: a ligation sits centred under its parts. */
+  col: number;
+}
+
+/**
+ * Lays the chart out top to bottom, as a tidy tree. A step sits one row below
+ * the deepest step feeding it, so the sequences a design starts from all
+ * share the first row. Each step is centred under what feeds it — straight under a
+ * single input, midway under a ligation's parts — and steps that would land
+ * on one another in a row are pushed apart.
+ */
+export function chartLayout(protocol: Protocol): Map<string, Placement> {
+  const known = new Set(protocol.steps.map((s) => s.id));
+  const inputsOf = (id: string) => (stepOf(protocol, id)?.inputs ?? []).filter((i) => known.has(i) && i !== id);
+  const consumers = new Map<string, string[]>(protocol.steps.map((s) => [s.id, []]));
+  for (const s of protocol.steps) for (const i of inputsOf(s.id)) consumers.get(i)!.push(s.id);
+
+  // Rows: one below the deepest step feeding it, so every sequence a design
+  // starts from sits on the first row.
+  const depth = levels(protocol);
+  const row = new Map<string, number>(protocol.steps.map((s) => [s.id, depth.get(s.id) ?? 0]));
+
+  // Columns: walk up from what the design makes, giving each starting step
+  // the next free column and each later step the middle of its inputs.
+  const col = new Map<string, number>();
+  const walking = new Set<string>();
+  let next = 0;
+  const place = (id: string): number => {
+    const have = col.get(id);
+    if (have !== undefined) return have;
+    walking.add(id);
+    const cols = inputsOf(id)
+      .filter((i) => !walking.has(i))
+      .map(place);
+    walking.delete(id);
+    const c = cols.length ? (Math.min(...cols) + Math.max(...cols)) / 2 : next++;
+    next = Math.max(next, Math.floor(c) + 1);
+    col.set(id, c);
+    return c;
+  };
+  for (const s of protocol.steps) if (!consumers.get(s.id)!.length) place(s.id);
+  for (const s of protocol.steps) place(s.id);
+
+  // No two steps on top of one another: within a row, push right.
+  const rows = new Map<number, string[]>();
+  for (const s of protocol.steps) {
+    const r = row.get(s.id)!;
+    rows.set(r, [...(rows.get(r) ?? []), s.id]);
+  }
+  for (const ids of rows.values()) {
+    ids.sort((a, b) => col.get(a)! - col.get(b)!);
+    for (let i = 1; i < ids.length; i++) {
+      const least = col.get(ids[i - 1])! + 1;
+      if (col.get(ids[i])! < least) col.set(ids[i], least);
+    }
+  }
+
+  const left = Math.min(...col.values());
+  return new Map(protocol.steps.map((s) => [s.id, { row: row.get(s.id)!, col: col.get(s.id)! - left }]));
 }
 
 // ------------------------------------------------------------ running

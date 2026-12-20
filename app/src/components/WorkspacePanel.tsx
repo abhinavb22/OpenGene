@@ -1,8 +1,9 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useStore } from "zustand";
 import { chooseAndAdd, confirmDiscard, defaultWorkspaceName, renameWorkspace } from "../api";
-import { nextWorkflowName, useWorkspace, type Workflow, type WorkspaceDoc } from "../store";
+import { useWorkspace, type Workflow, type WorkspaceDoc } from "../store";
 import { EditableName } from "./EditableName";
+import { primerLibrary } from "../lib/workspaceFile";
 import { formatBp, visibleFeatures } from "../lib/seq";
 
 /**
@@ -35,13 +36,6 @@ function PanelBody() {
   const docs = useWorkspace((s) => s.docs);
   const workflows = useWorkspace((s) => s.workflows);
   const name = useWorkspace((s) => s.windowName) ?? defaultWorkspaceName;
-  const { newWorkflow } = useWorkspace.getState();
-  const [wanted, setWanted] = useState("");
-  const suggestion = nextWorkflowName(workflows);
-  const start = () => {
-    newWorkflow(wanted);
-    setWanted("");
-  };
   return (
     <div className="workspace-body">
       <EditableName className="workspace-name-row" name={name} onRename={renameWorkspace} />
@@ -56,20 +50,6 @@ function PanelBody() {
             ))}
           </ul>
         )}
-        <input
-          className="workspace-name"
-          type="text"
-          aria-label="Name for a new workflow"
-          placeholder={suggestion}
-          value={wanted}
-          onChange={(e) => setWanted(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") start();
-          }}
-        />
-        <button className="button workspace-new" onClick={start}>
-          + New workflow
-        </button>
       </div>
       <div className="workspace-section grow">
         <span className="workspace-heading">
@@ -79,6 +59,7 @@ function PanelBody() {
           {docs.map((d) => (
             <SequenceItem key={d.id} entry={d} />
           ))}
+          <PrimersItem />
         </ul>
         <p className="workspace-hint">Click to show in the active pane. Drag onto a pane to put it there.</p>
       </div>
@@ -199,6 +180,7 @@ function SequenceItem({ entry }: { entry: WorkspaceDoc }) {
           {record.name}
           {edited && <span className="edited-dot" title="Features changed since opening (not saved)" />}
         </div>
+        {doc.fileName && <div className="workspace-item-file">{doc.fileName}</div>}
         <div className="workspace-item-meta">
           {formatBp(record.sequence.length)} bp · {featureCount} {featureCount === 1 ? "feature" : "features"}
         </div>
@@ -225,5 +207,33 @@ function TopologyIcon({ circular }: { circular: boolean }) {
     <svg className="topology-icon" width="18" height="18" viewBox="0 0 18 18" aria-label={circular ? "circular" : "linear"}>
       {circular ? <circle cx="9" cy="9" r="6" /> : <path d="M2 9 H16 M2 6 V12 M16 6 V12" />}
     </svg>
+  );
+}
+
+/** One entry among the sequences that stands for all the primers; click it to see them in the window. */
+function PrimersItem() {
+  const docs = useWorkspace((s) => s.docs);
+  const shown = useWorkspace((s) => s.workspaceView === "primers");
+  const [tick, setTick] = useState(0);
+  const stores = useMemo(() => docs.map((d) => d.store), [docs]);
+  useEffect(() => {
+    const offs = stores.map((st) => st.subscribe((s, prev) => s.doc.record.primers !== prev.doc.record.primers && setTick((t) => t + 1)));
+    return () => offs.forEach((off) => off());
+  }, [stores]);
+  const count = useMemo(
+    () => primerLibrary(stores.map((st) => ({ record: st.getState().doc.record }))).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stores, tick],
+  );
+  if (count === 0) return null;
+  return (
+    <li className={`workspace-item${shown ? " active" : ""}`} onPointerDown={() => useWorkspace.getState().openPrimers(null)}>
+      <div className="workspace-item-text">
+        <div className="workspace-item-name">Primers</div>
+        <div className="workspace-item-meta">
+          {count} {count === 1 ? "primer" : "primers"}
+        </div>
+      </div>
+    </li>
   );
 }
