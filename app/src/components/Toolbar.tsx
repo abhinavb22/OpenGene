@@ -1,8 +1,7 @@
 import type React from "react";
-import { useEffect, useRef, useState } from "react";
-import { chooseAndOpen, loadProtocol, saveWorkspace, windowKind } from "../api";
+import { chooseAndOpen, saveWorkspace, windowKind } from "../api";
 import { AddToWorkspace } from "./AddToWorkspace";
-import { MAX_PANES, READS_FONT_SIZES, nextWorkflowName, useActiveDoc, useActiveDocStore, useWorkspace } from "../store";
+import { READS_FONT_SIZES, useActiveDoc, useActiveDocStore, useWorkspace } from "../store";
 import { FONT_SIZES } from "../lib/sequenceLayout";
 
 /** The window's top bar: things that apply to the whole workspace. */
@@ -10,26 +9,35 @@ export function Toolbar() {
   const hasDocs = useWorkspace((s) => s.docs.length > 0);
   return (
     <header className="toolbar">
-      <button
-        className="button"
-        onClick={() => void chooseAndOpen()}
-        title="Open sequences, a workflow (.json) or a saved workspace (.json)"
-      >
-        Open…
-      </button>
-      {windowKind === "workspace" && (
+      <div className="toolbar-file">
         <button
-          className="button"
-          onClick={() => void saveWorkspace()}
-          title="Save every sequence, primer and workflow as one .json"
+          className="button icon-button"
+          aria-label="Open"
+          onClick={() => void chooseAndOpen()}
+          title="Open sequences, a workflow (.json) or a saved workspace (.json)"
         >
-          Save…
+          <FileIcon>
+            <path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />
+          </FileIcon>
         </button>
-      )}
+        {windowKind === "workspace" && (
+          <button
+            className="button icon-button"
+            aria-label="Save"
+            onClick={() => void saveWorkspace()}
+            title="Save every sequence, primer and workflow as one .json"
+          >
+            <FileIcon>
+              <path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />
+              <path d="M8 4v5h7V4M8 20v-6h8v6" />
+            </FileIcon>
+          </button>
+        )}
+      </div>
       {windowKind === "sequence" && hasDocs && <AddToWorkspace />}
       {windowKind === "workspace" && <WorkspaceActions />}
       <span className="toolbar-spacer" />
-      {windowKind === "workspace" && <PaneLayout />}
+      {windowKind === "workspace" && <WorkflowMenu />}
       {hasDocs && <TextSize />}
     </header>
   );
@@ -66,6 +74,14 @@ const ICONS: Record<string, React.ReactElement> = {
     </>
   ),
 };
+
+function FileIcon({ children }: { children: React.ReactNode }) {
+  return (
+    <svg className="tool-icon file-icon" viewBox="0 0 24 24" aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
 
 function ToolIcon({ id }: { id: string }) {
   return (
@@ -106,165 +122,31 @@ function WorkspaceActions() {
           <ToolIcon id={id} />
         </button>
       ))}
-      <WorkflowMenu />
     </div>
   );
 }
 
-/**
- * The Workflow button: a small box to name a new empty workflow (or take the
- * next "Workflow-n"), and an Open… to load a premade one.
- */
+/** Shows the workflows (all of them, as tabs), or goes back to the panes; starts the first one if none exist. */
+export function toggleWorkflows() {
+  const { workspaceView, workflows, activeWorkflow, setWorkspaceView, openWorkflow, newWorkflow } = useWorkspace.getState();
+  if (workspaceView === "flow") setWorkspaceView("panes");
+  else if (activeWorkflow !== null) openWorkflow(activeWorkflow);
+  else if (workflows.length) openWorkflow(workflows[workflows.length - 1].id);
+  else newWorkflow();
+}
+
 function WorkflowMenu() {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const box = useRef<HTMLDivElement>(null);
-  const workflows = useWorkspace((s) => s.workflows);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [open]);
-
-  const suggestion = nextWorkflowName(workflows);
-  const create = () => {
-    useWorkspace.getState().newWorkflow(name.trim());
-    setOpen(false);
-  };
+  const shown = useWorkspace((s) => s.workspaceView === "flow");
   return (
-    <div className="add-to-workspace" ref={box}>
-      <button
-        className="button icon-button"
-        aria-label="Workflow"
-        title="Workflow: design one, or open a premade one"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => {
-          setName("");
-          setOpen((was) => !was);
-        }}
-      >
-        <ToolIcon id="workflow" />
-      </button>
-      {open && (
-        <div className="popover workspace-choices" role="menu" aria-label="Workflow">
-          <input
-            className="workspace-name"
-            type="text"
-            autoFocus
-            aria-label="Name for a new workflow"
-            placeholder={suggestion}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") create();
-            }}
-          />
-          <button role="menuitem" className="menu-item" onClick={create}>
-            + New Workflow
-          </button>
-          <div className="menu-separator" />
-          <button
-            role="menuitem"
-            className="menu-item"
-            onClick={() => {
-              setOpen(false);
-              void loadProtocol();
-            }}
-          >
-            Open…
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * How many panes the workspace shows: one button drawn as the layout it is
- * on, which drops down the others.
- */
-export function PaneLayout() {
-  const paneCount = useWorkspace((s) => s.paneCount);
-  const { setPaneCount } = useWorkspace.getState();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [open]);
-
-  const says = (n: number) => `${n} ${n === 1 ? "pane" : "panes"}`;
-  return (
-    <div className="pane-layout" ref={box}>
-      <button
-        className="button pane-layout-button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`Panes: ${says(paneCount)}`}
-        title={`${says(paneCount)} — choose a layout`}
-        onClick={() => setOpen((was) => !was)}
-      >
-        <LayoutIcon count={paneCount} />
-        <span className="pane-layout-caret" aria-hidden>
-          ▾
-        </span>
-      </button>
-      {open && (
-        <div className="popover pane-layout-menu" role="menu" aria-label="Number of panes">
-          {Array.from({ length: MAX_PANES }, (_, i) => i + 1).map((n) => (
-            <button
-              key={n}
-              role="menuitemradio"
-              aria-checked={paneCount === n}
-              aria-label={says(n)}
-              title={says(n)}
-              className={paneCount === n ? "on" : ""}
-              onClick={() => {
-                setPaneCount(n);
-                setOpen(false);
-              }}
-            >
-              <LayoutIcon count={n} />
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** A layout drawn as the panes it stands for. */
-export function LayoutIcon({ count }: { count: number }) {
-  const boxes: [number, number, number, number][] =
-    count === 1
-      ? [[1, 1, 22, 14]]
-      : count === 2
-        ? [[1, 1, 10.5, 14], [12.5, 1, 10.5, 14]]
-        : count === 3
-          ? [[1, 1, 10.5, 14], [12.5, 1, 10.5, 6], [12.5, 9, 10.5, 6]]
-          : [[1, 1, 10.5, 6], [12.5, 1, 10.5, 6], [1, 9, 10.5, 6], [12.5, 9, 10.5, 6]];
-  return (
-    <svg width="24" height="16" viewBox="0 0 24 16" aria-hidden>
-      {boxes.map(([x, y, w, h], i) => (
-        <rect key={i} x={x} y={y} width={w} height={h} rx={1.5} />
-      ))}
-    </svg>
+    <button
+      className="button icon-button"
+      aria-label="Workflow"
+      title="Workflows: show them all as tabs"
+      aria-pressed={shown}
+      onClick={toggleWorkflows}
+    >
+      <ToolIcon id="workflow" />
+    </button>
   );
 }
 

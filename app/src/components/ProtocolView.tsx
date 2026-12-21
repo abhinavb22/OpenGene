@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { runWorkflow, saveProtocol } from "../api";
+import { loadProtocol, runWorkflow, saveProtocol } from "../api";
 import { enzymeChoices, findEnzyme } from "../lib/digest";
 import { formatBp } from "../lib/seq";
 import {
@@ -26,7 +26,7 @@ import {
   type StepKind,
   type StepResult,
 } from "../lib/protocol";
-import { activeProtocol, useWorkspace } from "../store";
+import { activeProtocol, nextWorkflowName, useWorkspace } from "../store";
 import { MiniMap } from "./MiniMap";
 import type { Primer, SeqRecord } from "../types";
 
@@ -125,11 +125,14 @@ export function ProtocolView() {
   return (
     <div className="protocol-view">
       <div className="protocol-bar">
-        <span className="protocol-title">{title}</span>
+        <WorkflowTabs />
+        <NewWorkflow />
         <span className="spacer" />
-        <span className={broken ? "protocol-summary bad" : "protocol-summary"} role="status">
-          {runSummary(protocol, run)}
-        </span>
+        {broken && (
+          <span className={broken ? "protocol-summary bad" : "protocol-summary"} role="status">
+            {runSummary(protocol, run)}
+          </span>
+        )}
         {protocol.steps.length > 0 && (
           <>
             <button
@@ -704,5 +707,110 @@ function PickField({
         />
       )}
     </label>
+  );
+}
+
+/** One tab per workflow in the workspace, in the bar's own row. */
+function WorkflowTabs() {
+  const workflows = useWorkspace((s) => s.workflows);
+  const active = useWorkspace((s) => s.activeWorkflow);
+  return (
+    <nav className="workflow-tabs" role="tablist" aria-label="Workflows">
+      {workflows.map((w) => (
+        <div
+          key={w.id}
+          className={`doc-tab${w.id === active ? " selected" : ""}`}
+          role="tab"
+          aria-selected={w.id === active}
+          onClick={() => useWorkspace.getState().openWorkflow(w.id)}
+          onAuxClick={(e) => e.button === 1 && useWorkspace.getState().removeWorkflow(w.id)}
+        >
+          <span className="doc-tab-name">{w.name}</span>
+          <button
+            className="doc-tab-close"
+            aria-label={`Close ${w.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              useWorkspace.getState().removeWorkflow(w.id);
+            }}
+          >
+            ×
+          </button>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/** The + after the last tab: a small box to name a new empty workflow (or take the next "Workflow-n"), and an Open… for a premade one. */
+function NewWorkflow() {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  const workflows = useWorkspace((s) => s.workflows);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  const create = () => {
+    useWorkspace.getState().newWorkflow(name.trim());
+    setOpen(false);
+  };
+  return (
+    <div className="add-to-workspace new-workflow" ref={box}>
+      <button
+        className="new-workflow-button"
+        aria-label="New workflow"
+        title="New workflow"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => {
+          setName("");
+          setOpen((was) => !was);
+        }}
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+          <path d="M7 2v10M2 7h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      </button>
+      {open && (
+        <div className="popover workspace-choices" role="menu" aria-label="New workflow">
+          <input
+            className="workspace-name"
+            type="text"
+            autoFocus
+            aria-label="Name for a new workflow"
+            placeholder={nextWorkflowName(workflows)}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") create();
+            }}
+          />
+          <button role="menuitem" className="menu-item" onClick={create}>
+            + New Workflow
+          </button>
+          <div className="menu-separator" />
+          <button
+            role="menuitem"
+            className="menu-item"
+            onClick={() => {
+              setOpen(false);
+              void loadProtocol();
+            }}
+          >
+            Open…
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

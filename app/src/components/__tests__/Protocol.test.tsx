@@ -95,7 +95,7 @@ describe("building a design", () => {
     addSequence();
     chooseSequence(card(0));
     expect(within(card(0)).getByText("662 bp · circular")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("Runs through: pTest");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("offers only the steps that take a sequence in from a card's +", () => {
@@ -181,7 +181,7 @@ describe("building a design", () => {
     // The whole plasmid, back in one piece.
     expect(join.querySelector(".protocol-detail")?.textContent).toBe("circular · 662 bp");
     expect(join.className).toContain("good");
-    expect(screen.getByRole("status").textContent).toContain("Runs through:");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });
 

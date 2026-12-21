@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useStore } from "zustand";
 import { chooseAndAdd, confirmDiscard, defaultWorkspaceName, renameWorkspace } from "../api";
-import { useWorkspace, type Workflow, type WorkspaceDoc } from "../store";
+import { useWorkspace, type WorkspaceDoc } from "../store";
 import { InfoButton } from "./InfoDialog";
 import { EditableName } from "./EditableName";
 import { primerLibrary } from "../lib/workspaceFile";
@@ -35,23 +35,10 @@ export function WorkspacePanel() {
 
 function PanelBody() {
   const docs = useWorkspace((s) => s.docs);
-  const workflows = useWorkspace((s) => s.workflows);
   const name = useWorkspace((s) => s.windowName) ?? defaultWorkspaceName;
   return (
     <div className="workspace-body">
       <EditableName className="workspace-name-row" name={name} onRename={renameWorkspace} />
-      <div className="workspace-section">
-        <span className="workspace-heading">
-          Workflows <span className="muted">({workflows.length})</span>
-        </span>
-        {workflows.length > 0 && (
-          <ul className="workspace-list" aria-label="Workflows in this workspace">
-            {workflows.map((w) => (
-              <WorkflowItem key={w.id} workflow={w} />
-            ))}
-          </ul>
-        )}
-      </div>
       <div className="workspace-section grow">
         <span className="workspace-heading">
           Sequences <span className="muted">({docs.length})</span>
@@ -69,46 +56,6 @@ function PanelBody() {
         + Add sequences…
       </button>
     </div>
-  );
-}
-
-/** One workflow in the list: click to show it, × to drop it. */
-function WorkflowItem({ workflow }: { workflow: Workflow }) {
-  const shown = useWorkspace((s) => s.activeWorkflow === workflow.id && s.workspaceView === "flow");
-  const { openWorkflow, removeWorkflow, renameWorkflow } = useWorkspace.getState();
-  const steps = workflow.protocol.steps.length;
-  return (
-    <li className={`workspace-item workflow-item${shown ? " active" : ""}`} onPointerDown={() => openWorkflow(workflow.id)}>
-      <WorkflowIcon />
-      <div className="workspace-item-text">
-        <div className="workspace-item-name">
-          <EditableName name={workflow.name} onRename={(name) => renameWorkflow(workflow.id, name)} />
-        </div>
-        <div className="workspace-item-meta">
-          {steps === 0 ? "empty" : `${steps} step${steps === 1 ? "" : "s"}`}
-        </div>
-      </div>
-      <button
-        className="workspace-remove"
-        onClick={() => removeWorkflow(workflow.id)}
-        aria-label={`Remove ${workflow.name}`}
-        title="Remove this workflow"
-      >
-        ×
-      </button>
-    </li>
-  );
-}
-
-/** Steps feeding one another, as a mark. */
-function WorkflowIcon() {
-  return (
-    <svg className="topology-icon" width="18" height="18" viewBox="0 0 18 18" aria-hidden>
-      <circle cx="4" cy="5" r="2" />
-      <circle cx="4" cy="13" r="2" />
-      <circle cx="14" cy="9" r="2" />
-      <path d="M6 5.6 L12 8.4 M6 12.4 L12 9.6" />
-    </svg>
   );
 }
 

@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import sample from "../../../dev-fixtures/sample_1.json";
 import { Panes } from "../Panes";
 import { WorkspacePanel } from "../WorkspacePanel";
-import { PaneLayout } from "../Toolbar";
 import { docStoreById, useWorkspace } from "../../store";
 import type { OpenedFile, SeqRecord } from "../../types";
 
@@ -88,7 +87,7 @@ describe("workspace rules", () => {
 });
 
 describe("workspace on screen", () => {
-  it("lists sequences, sets 1–4 panes, and shows a sequence in the active pane", () => {
+  it("lists sequences, and shows a sequence in the active pane", () => {
     ws().addDocument(file("Alpha"));
     ws().addDocument(file("Beta"));
     ws().addDocument(file("Gamma"));
@@ -96,15 +95,9 @@ describe("workspace on screen", () => {
     const { container } = render(
       <>
         <Panes />
-        <PaneLayout />
         <WorkspacePanel />
       </>,
     );
-    // The layouts are behind one button in the toolbar.
-    const layouts = () => {
-      fireEvent.click(screen.getByRole("button", { name: /^Panes:/ }));
-      return screen;
-    };
     const list = screen.getByRole("list", { name: "Sequences in this workspace" });
     expect(within(list).getAllByRole("listitem").map((li) => li.querySelector(".workspace-item-name")!.textContent)).toEqual([
       "Alpha",
@@ -113,23 +106,12 @@ describe("workspace on screen", () => {
     ]);
     expect(container.querySelectorAll(".pane")).toHaveLength(1);
 
-    fireEvent.click(layouts().getByRole("menuitemradio", { name: "4 panes" }));
-    expect(container.querySelectorAll(".pane")).toHaveLength(4);
-    expect(container.querySelector(".panes")!.className).toContain("layout-4");
-    expect([...container.querySelectorAll(".pane-header strong")].map((e) => e.textContent)).toEqual(["Gamma", "Alpha", "Beta"]);
-    expect(container.querySelector('[data-pane="3"] .empty-pane')).toBeTruthy();
-
-    fireEvent.click(layouts().getByRole("menuitemradio", { name: "3 panes" }));
-    expect(container.querySelector(".panes")!.className).toContain("layout-3");
-
-    // Click pane 2, then pick Gamma (already in pane 1) from the list: pane 1 becomes active again.
-    fireEvent.pointerDown(container.querySelector('[data-pane="1"]')!);
-    expect(ws().activePane).toBe(1);
-    expect(container.querySelector('[data-pane="1"]')!.className).toContain("active");
+    // Picking Gamma from the list shows it in the one pane.
     const gamma = within(list).getAllByRole("listitem")[2];
     fireEvent.pointerDown(gamma, { button: 0, clientX: 5, clientY: 5 });
     fireEvent.pointerUp(gamma, { clientX: 5, clientY: 5 });
     expect(ws().activePane).toBe(0);
+    expect(container.querySelector(".pane-header strong")!.textContent).toBe("Gamma");
 
     // The tab folds the list away and back.
     fireEvent.click(screen.getByTitle("Hide the workspace list"));
@@ -138,26 +120,24 @@ describe("workspace on screen", () => {
     expect(screen.getByRole("list", { name: "Sequences in this workspace" })).toBeTruthy();
   });
 
-  it("keeps the workflows above the sequences, and opens one when it is clicked", () => {
+  it("shows a new workflow at once, and a click on a sequence comes back to the panes", () => {
     useWorkspace.setState({ workflows: [], activeWorkflow: null, workspaceView: "panes" });
     ws().addDocument(file("Alpha"));
     for (const d of ws().docs) d.store.setState({ view: "sequence" });
     render(<WorkspacePanel />);
 
-    // Workflows are made from the toolbar's Workflow button; the list shows them.
+    // Workflows are made from the + beside the workflow tabs.
     act(() => {
       ws().newWorkflow("");
     });
-    const list = screen.getByRole("list", { name: "Workflows in this workspace" });
-    expect(within(list).getByText("Workflow 1")).toBeTruthy();
-    expect(within(list).getByText("empty")).toBeTruthy();
+    expect(ws().workflows.map((w) => w.name)).toEqual(["Workflow 1"]);
     // A new workflow is shown at once.
     expect(ws().workspaceView).toBe("flow");
     expect(ws().activeWorkflow).not.toBeNull();
     act(() => {
       ws().newWorkflow("  pRS416 build  ");
     });
-    expect(within(list).getByText("pRS416 build")).toBeTruthy();
+    expect(ws().workflows.map((w) => w.name)).toEqual(["Workflow 1", "pRS416 build"]);
 
     // Clicking a sequence comes back to the panes.
     const sequences = screen.getByRole("list", { name: "Sequences in this workspace" });
@@ -166,25 +146,8 @@ describe("workspace on screen", () => {
     fireEvent.pointerUp(alpha, { clientX: 5, clientY: 5 });
     expect(ws().workspaceView).toBe("panes");
 
-    // And a workflow goes back to it.
-    act(() => {
-      fireEvent.pointerDown(within(list).getAllByRole("listitem")[0]);
-    });
-    expect(ws().workspaceView).toBe("flow");
-
-    // Double-clicking a name opens it for typing; Return keeps the new one.
-    const first = within(list).getAllByRole("listitem")[0];
-    fireEvent.doubleClick(within(first).getByText("Workflow 1"));
-    const rename = screen.getByLabelText("Rename Workflow 1") as HTMLInputElement;
-    fireEvent.change(rename, { target: { value: "Tagging" } });
-    act(() => {
-      fireEvent.keyDown(rename, { key: "Enter" });
-    });
-    expect(ws().workflows.map((w) => w.name)).toEqual(["Tagging", "pRS416 build"]);
-
-    act(() => {
-      fireEvent.click(screen.getByRole("button", { name: "Remove Tagging" }));
-    });
+    // Closing a workflow drops it.
+    act(() => ws().removeWorkflow(ws().workflows[0].id));
     expect(ws().workflows.map((w) => w.name)).toEqual(["pRS416 build"]);
   });
 

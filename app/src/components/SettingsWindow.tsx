@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { connectTmSettings } from "../tmSettings";
 import { connectAppSettings, useAppSettings, type AppSettings } from "../appSettings";
@@ -25,8 +25,27 @@ export function SettingsWindow() {
     };
   }, []);
 
+  const [tab, setTab] = useState<TabId>("general");
   return (
+    <div className="settings-shell">
+      <nav className="settings-tabs" role="tablist" aria-label="Settings">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
+            className={`settings-tab${tab === t.id ? " selected" : ""}`}
+            onClick={() => setTab(t.id)}
+          >
+            <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              {t.icon}
+            </svg>
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </nav>
     <div className="settings-window">
+      {tab === "general" && (
       <section className="settings-section">
         <h2>General</h2>
         <div className="settings-box">
@@ -34,6 +53,8 @@ export function SettingsWindow() {
           <AppearanceField />
         </div>
       </section>
+      )}
+      {tab === "sequences" && (
       <section className="settings-section">
         <h2>Sequences</h2>
         <div className="settings-box">
@@ -78,6 +99,8 @@ export function SettingsWindow() {
           <DownloadFolderField />
         </div>
       </section>
+      )}
+      {tab === "primers" && (
       <section className="settings-section">
         <h2>Primers</h2>
         <div className="settings-box">
@@ -88,9 +111,48 @@ export function SettingsWindow() {
           </p>
         </div>
       </section>
+      )}
+    </div>
     </div>
   );
 }
+
+type TabId = "general" | "sequences" | "primers";
+
+const TABS: { id: TabId; label: string; icon: ReactElement }[] = [
+  {
+    id: "general",
+    label: "General",
+    icon: (
+      <>
+        <path d="M4 8h18M4 18h18" />
+        <circle cx="9" cy="8" r="2.5" fill="var(--panel)" />
+        <circle cx="17" cy="18" r="2.5" fill="var(--panel)" />
+      </>
+    ),
+  },
+  {
+    id: "sequences",
+    label: "Sequences",
+    icon: (
+      <>
+        <path d="M7 3c0 7 12 7 12 10s-12 3-12 10M19 3c0 7-12 7-12 10s12 3 12 10" />
+        <path d="M9 8h8M9 18h8" />
+      </>
+    ),
+  },
+  {
+    id: "primers",
+    label: "Primers",
+    icon: (
+      <>
+        <path d="M3 17h18" />
+        <path d="M3 9h18" />
+        <path d="M17 5l4 4-4 4" />
+      </>
+    ),
+  },
+];
 
 /**
  * Where those records go: one file for the whole scheme, a step added to it

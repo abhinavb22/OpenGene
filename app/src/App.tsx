@@ -7,7 +7,7 @@ import { DocContext, activeDocStore, useActiveDocStore, useWorkspace, type DocSt
 import { copyContent, runCopy } from "./copyCommands";
 import { Notice } from "./components/Notice";
 import { deleteKeyPressed, pasteText, typeKey } from "./editCommands";
-import { Toolbar } from "./components/Toolbar";
+import { Toolbar, toggleWorkflows } from "./components/Toolbar";
 import { Welcome } from "./components/Welcome";
 import { StatusBar } from "./components/StatusBar";
 import { Panes } from "./components/Panes";
@@ -113,13 +113,7 @@ function runCommand(id: string) {
       if (windowKind !== "workspace") {
         useWorkspace.getState().showNotice("Workflows live in a workspace window (File → New Workspace).");
       } else {
-        // Shows the workflow being worked on, or starts the first one.
-        const { workspaceView, workflows, activeWorkflow, setWorkspaceView, openWorkflow, newWorkflow } =
-          useWorkspace.getState();
-        if (workspaceView === "flow") setWorkspaceView("panes");
-        else if (activeWorkflow !== null) openWorkflow(activeWorkflow);
-        else if (workflows.length) openWorkflow(workflows[workflows.length - 1].id);
-        else newWorkflow();
+        toggleWorkflows();
       }
       break;
     case "add-trace":

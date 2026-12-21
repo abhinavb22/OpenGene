@@ -908,11 +908,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   openWorkflow: (id) => set({ activeWorkflow: id, workspaceView: "flow" }),
   openPrimers: (key) => set({ selectedPrimer: key, workspaceView: "primers" }),
   removeWorkflow: (id) =>
-    set((s) => ({
-      workflows: s.workflows.filter((w) => w.id !== id),
-      activeWorkflow: s.activeWorkflow === id ? null : s.activeWorkflow,
-      workspaceView: s.activeWorkflow === id ? "panes" : s.workspaceView,
-    })),
+    set((s) => {
+      const workflows = s.workflows.filter((w) => w.id !== id);
+      if (s.activeWorkflow !== id) return { workflows };
+      const at = s.workflows.findIndex((w) => w.id === id);
+      const next = workflows[Math.min(at, workflows.length - 1)];
+      return next
+        ? { workflows, activeWorkflow: next.id, workspaceView: "flow" as const }
+        : { workflows, activeWorkflow: null, workspaceView: "panes" as const };
+    }),
   renameWorkflow: (id, name) =>
     set((s) => ({ workflows: s.workflows.map((w) => (w.id === id ? { ...w, name } : w)) })),
   setWorkflowOutputs: (id, outputs) =>

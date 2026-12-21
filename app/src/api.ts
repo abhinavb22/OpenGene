@@ -273,19 +273,25 @@ function loadProtocolText(path: string, text: string): void {
   );
 }
 
+/** The file this window's workspace was opened from or last saved to. */
+let workspaceFilePath: string | null = null;
+
 /** Saves everything in this workspace (sequences, primers, workflows) as one JSON file. */
-export async function saveWorkspace(): Promise<void> {
+export async function saveWorkspace(saveAs = false): Promise<void> {
   const ws = useWorkspace.getState();
   if (!inDesktopApp) {
     ws.showNotice("Saving a workspace needs the desktop app.");
     return;
   }
   const name = ws.windowName ?? defaultWorkspaceName;
-  const path = await save({
-    title: "Save workspace",
-    defaultPath: `${name.replace(/[\\/:*?"<>|]+/g, "_")}.json`,
-    filters: [{ name: "OpenGene workspace", extensions: ["json"] }],
-  });
+  // Save writes straight to the file this workspace came from or was last saved to.
+  const path =
+    (!saveAs && workspaceFilePath) ||
+    (await save({
+      title: "Save workspace",
+      defaultPath: `${name.replace(/[\\/:*?"<>|]+/g, "_")}.json`,
+      filters: [{ name: "OpenGene workspace", extensions: ["json"] }],
+    }));
   if (!path) return;
   try {
     const file = buildWorkspaceFile({
@@ -297,6 +303,7 @@ export async function saveWorkspace(): Promise<void> {
       workflows: ws.workflows,
     });
     const fileName = await invoke<string>("save_text_file", { path, text: JSON.stringify(file, null, 2) });
+    workspaceFilePath = path;
     ws.showNotice(`Saved workspace ${fileName}`);
   } catch (err) {
     ws.setError(String(err));
@@ -352,6 +359,7 @@ async function loadWorkspacePath(path: string): Promise<void> {
   }
   try {
     const file = parseWorkspaceFile(await invoke<string>("read_text_file", { path }));
+    workspaceFilePath = path;
     const ids = new Map<number, number>();
     let newSeqs = 0;
     let newFlows = 0;

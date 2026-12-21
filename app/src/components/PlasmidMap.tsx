@@ -3,7 +3,7 @@ import { useDoc, useDocStore } from "../store";
 import type { Feature } from "../types";
 import {
   angleAt,
-  angleOf,
+  angleOf as baseAngleOf,
   arcBandPath,
   assignLanes,
   niceTickStep,
@@ -84,6 +84,15 @@ export function PlasmidMap() {
   const { width, height } = size;
   const cx = width / 2;
   const cy = height / 2;
+  // The map can be turned for viewing; the sequence itself is not touched.
+  const [rot, setRot] = useState(0);
+  const [rotating, setRotating] = useState(false);
+  const spin = useRef<{ from: number; rot: number } | null>(null);
+  const rawAngle = (e: ReactPointerEvent) => {
+    const box = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+    return angleAt(cx, cy, { x: e.clientX - box.left, y: e.clientY - box.top });
+  };
+  const angleOf = (position: number, len: number) => baseAngleOf(position, len) + rot;
 
   const layout = useMemo(() => {
     if (!width || !height || seqLen === 0) return null;
@@ -156,7 +165,8 @@ export function PlasmidMap() {
     if (seqLen - ticks[ticks.length - 1] < step * 0.4) ticks.pop();
 
     return { radius, outerRadius, drawn, labels, ticks };
-  }, [record, seqLen, width, height, cx, cy, measureInside, sites, primers]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [record, seqLen, width, height, cx, cy, measureInside, sites, primers, rot]);
 
   // ------------------------------------------------------------ dragging
   const drag = useRef<{
@@ -171,11 +181,16 @@ export function PlasmidMap() {
 
   const pointAngle = (e: ReactPointerEvent) => {
     const box = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-    return angleAt(cx, cy, { x: e.clientX - box.left, y: e.clientY - box.top });
+    return (angleAt(cx, cy, { x: e.clientX - box.left, y: e.clientY - box.top }) - rot + 2 * TAU) % TAU;
   };
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (e.button !== 0) return;
+    if (rotating) {
+      spin.current = { from: rawAngle(e), rot };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     const angle = pointAngle(e);
     const featureAttr = (e.target as Element).closest("[data-feature]")?.getAttribute("data-feature");
     const siteAttr = (e.target as Element).closest("[data-site]")?.getAttribute("data-site");
@@ -195,6 +210,10 @@ export function PlasmidMap() {
   const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     setPointer({ x: e.clientX - box.left, y: e.clientY - box.top });
+    if (spin.current) {
+      setRot((spin.current.rot + rawAngle(e) - spin.current.from + 2 * TAU) % TAU);
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     const angle = pointAngle(e);
@@ -213,6 +232,10 @@ export function PlasmidMap() {
   };
 
   const onPointerUp = () => {
+    if (spin.current) {
+      spin.current = null;
+      return;
+    }
     const d = drag.current;
     drag.current = null;
     if (!d || d.moved) return;
@@ -248,9 +271,22 @@ export function PlasmidMap() {
 
   return (
     <div className="map-container" ref={containerRef}>
+      <button
+        className={`map-rotate${rotating ? " on" : ""}`}
+        aria-label="Rotate map"
+        aria-pressed={rotating}
+        title={rotating ? "Turn the map by dragging it. Click to stop rotating." : "Rotate the map: click, then drag it round. The sequence is not changed."}
+        onClick={() => setRotating((on) => !on)}
+        onDoubleClick={() => setRot(0)}
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+          <path d="M13 8a5 5 0 1 1-1.8-3.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M12.6 1.8v3h-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
       {layout && (
         <svg
-          className="plasmid-map"
+          className={`plasmid-map${rotating ? " rotating" : ""}`}
           width={width}
           height={height}
           onPointerDown={onPointerDown}

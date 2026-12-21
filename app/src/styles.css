@@ -1747,8 +1747,71 @@ input.editable-name:focus {
 
 /* ------------------------------------------------------ settings window -- */
 
-.settings-window {
+.settings-shell {
   height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.settings-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  flex: none;
+}
+.settings-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 72px;
+  padding: 6px 12px 5px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.settings-tab:hover {
+  color: var(--text);
+}
+.settings-tab.selected {
+  background: var(--hover-row);
+  color: var(--accent, #3b82f6);
+}
+.map-rotate {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+}
+.map-rotate.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.plasmid-map.rotating {
+  cursor: grab;
+}
+.plasmid-map.rotating:active {
+  cursor: grabbing;
+}
+.map-rotate:hover {
+  color: var(--text);
+}
+.settings-window {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
   padding: 20px 24px 28px;
 }
@@ -2105,7 +2168,10 @@ input.editable-name:focus {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 12px;
+  box-sizing: border-box;
+  height: 40px;
+  flex: none;
+  padding: 0 12px;
   border-bottom: 1px solid var(--border);
   background: var(--panel);
   font-size: 12px;
@@ -2115,6 +2181,17 @@ input.editable-name:focus {
 }
 .protocol-title {
   font-weight: 600;
+}
+.workflow-tabs {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  align-self: flex-end;
+  margin: 0 0 -1px -4px;
+  padding: 0;
 }
 .protocol-summary {
   color: var(--muted);
@@ -2980,4 +3057,31 @@ input.editable-name:focus {
 }
 .workspace-item:hover .info-button {
   visibility: visible;
+}
+
+/* Open and Save: small icons, close together. */
+.toolbar-file { display: flex; gap: 3px; }
+.tool-icon.file-icon { width: 24px; height: 24px; }
+
+.new-workflow {
+  align-self: center;
+  margin-left: -4px;
+}
+.new-workflow-button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.new-workflow-button:hover,
+.new-workflow-button[aria-expanded="true"] {
+  background: var(--hover-row);
+  color: var(--text);
 }

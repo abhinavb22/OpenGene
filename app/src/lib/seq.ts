@@ -62,7 +62,7 @@ export function visibleFeatures(features: Feature[]): Feature[] {
 }
 
 const KIND_COLORS: Record<string, string> = {
-  CDS: "#e8a33d",
+  CDS: "#f0846a",
   gene: "#86b8de",
   promoter: "#5aa469",
   terminator: "#d1495b",
@@ -90,8 +90,23 @@ export function kindColor(kind: string): string {
   return KIND_COLORS[kind] ?? "#95a5a6";
 }
 
+/** Colour for selectable markers (antibiotic / auxotrophic resistance genes). */
+export const MARKER_COLOR = "#7b86e8";
+
+const MARKER_NAME =
+  /^(amp|bla|kan|neo|cam|cat|tet|hyg|bsd|pac|zeo|ble|nat|sh ?ble|spec|aad|gent|aac|strep|URA3|LEU2|HIS3|TRP1|LYS2|ADE2|MET15)|resist|marker|^(Amp|Kan|Cm|Tet|Hyg|Zeo|Spec|Gent|Neo|Nat)R$|MX$/i;
+
+/** A CDS that is a selectable marker, judged by its name, product or note. */
+export function isMarker(feature: Feature): boolean {
+  if (feature.kind !== "CDS") return false;
+  const text = [feature.label, ...feature.qualifiers
+    .filter((q) => ["gene", "product", "note"].includes(q.key))
+    .map((q) => q.value ?? "")];
+  return text.some((t) => MARKER_NAME.test(t.trim()));
+}
+
 export function featureColor(feature: Feature): string {
-  return feature.color ?? kindColor(feature.kind);
+  return feature.color ?? (isMarker(feature) ? MARKER_COLOR : kindColor(feature.kind));
 }
 
 /** Protein strips: one colour for the top strand, one for the bottom. */
