@@ -14,3 +14,7 @@ app/src-tauri/gen/schemas/
 
 # macOS
 .DS_Store
+
+# App Store signing material
+app/src-tauri/appstore/*.provisionprofile
+app/src-tauri/appstore/*.pkg

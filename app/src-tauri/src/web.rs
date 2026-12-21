@@ -109,18 +109,90 @@ fn settings_path(app: &tauri::AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("settings.json"))
 }
 
+/// Security-scoped bookmarks: how the App Sandbox lets a folder the user
+/// picked stay usable after the app is quit and opened again.
+mod bookmark {
+    #[cfg(target_os = "macos")]
+    pub fn make(path: &str) -> Option<Vec<u8>> {
+        use objc2_foundation::{NSString, NSURL, NSURLBookmarkCreationOptions};
+        let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+        let data = url
+            .bookmarkDataWithOptions_includingResourceValuesForKeys_relativeToURL_error(
+                NSURLBookmarkCreationOptions::WithSecurityScope,
+                None,
+                None,
+            )
+            .ok()?;
+        Some(data.to_vec())
+    }
+
+    /// The folder the bookmark points at, with access to it switched on.
+    #[cfg(target_os = "macos")]
+    pub fn resolve(bytes: &[u8]) -> Option<String> {
+        use objc2::runtime::Bool;
+        use objc2_foundation::{NSData, NSURL, NSURLBookmarkResolutionOptions};
+        let data = NSData::with_bytes(bytes);
+        let mut stale = Bool::NO;
+        let url = unsafe {
+            NSURL::URLByResolvingBookmarkData_options_relativeToURL_bookmarkDataIsStale_error(
+                &data,
+                NSURLBookmarkResolutionOptions::WithSecurityScope,
+                None,
+                &mut stale,
+            )
+        }
+        .ok()?;
+        // Left on for the life of the app: fetched sequences are written any time.
+        unsafe { url.startAccessingSecurityScopedResource() };
+        url.path().map(|p| p.to_string())
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn make(_path: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn resolve(_bytes: &[u8]) -> Option<String> {
+        None
+    }
+}
+
+/// The user's real home folder. Inside the App Sandbox `$HOME` is the app's
+/// container, so the password database is asked instead.
+fn real_home() -> String {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        let pw = libc::getpwuid(libc::getuid());
+        if !pw.is_null() && !(*pw).pw_dir.is_null() {
+            return std::ffi::CStr::from_ptr((*pw).pw_dir).to_string_lossy().into_owned();
+        }
+    }
+    std::env::var("HOME").unwrap_or_default()
+}
+
 #[tauri::command]
 pub fn download_dir(app: tauri::AppHandle) -> String {
     if let Some(path) = settings_path(&app)
         && let Ok(text) = std::fs::read_to_string(&path)
         && let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
-        && let Some(dir) = value.get("downloadDir").and_then(|v| v.as_str())
-        && !dir.is_empty()
     {
-        return dir.to_owned();
+        // The sandbox forgets a picked folder when the app quits, unless a
+        // bookmark was kept; resolving it gives the access back.
+        if let Some(bytes) = value.get("downloadBookmark").and_then(|v| v.as_array()) {
+            let bytes: Vec<u8> = bytes.iter().filter_map(|b| b.as_u64().map(|b| b as u8)).collect();
+            if let Some(dir) = bookmark::resolve(&bytes) {
+                return dir;
+            }
+        }
+        if let Some(dir) = value.get("downloadDir").and_then(|v| v.as_str())
+            && !dir.is_empty()
+        {
+            return dir.to_owned();
+        }
     }
     // Failing that, the folder downloads usually go to.
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = real_home();
     let downloads = Path::new(&home).join("Downloads");
     if downloads.is_dir() { downloads.to_string_lossy().into_owned() } else { home }
 }
@@ -136,9 +208,55 @@ pub fn set_download_dir(app: tauri::AppHandle, path: String) -> Result<String, S
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
         .unwrap_or_else(|| serde_json::json!({}));
     value["downloadDir"] = serde_json::Value::String(path.clone());
+    match bookmark::make(&path) {
+        Some(bytes) => value["downloadBookmark"] = serde_json::json!(bytes),
+        None => {
+            if let Some(map) = value.as_object_mut() {
+                map.remove("downloadBookmark");
+            }
+        }
+    }
     std::fs::write(&file, format!("{}\n", serde_json::to_string_pretty(&value).unwrap_or_default()))
         .map_err(|e| format!("could not save settings: {e}"))?;
     Ok(path)
+}
+
+/// The app's settings file as JSON, or an empty object.
+fn read_settings(app: &tauri::AppHandle) -> serde_json::Value {
+    settings_path(app)
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .unwrap_or_else(|| serde_json::json!({}))
+}
+
+/// Keeps a bookmark for a file the user picked (the process file), so the
+/// App Sandbox still lets the app write to it after a relaunch. Outside the
+/// sandbox, or off macOS, there is nothing to keep and this does nothing.
+#[tauri::command]
+pub fn keep_file_access(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let Some(bytes) = bookmark::make(&path) else { return Ok(()) };
+    let file = settings_path(&app).ok_or("this machine has nowhere to keep settings")?;
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("could not make {}: {e}", parent.display()))?;
+    }
+    let mut value = read_settings(&app);
+    if !value.get("fileBookmarks").is_some_and(|v| v.is_object()) {
+        value["fileBookmarks"] = serde_json::json!({});
+    }
+    value["fileBookmarks"][&path] = serde_json::json!(bytes);
+    std::fs::write(&file, format!("{}\n", serde_json::to_string_pretty(&value).unwrap_or_default()))
+        .map_err(|e| format!("could not save settings: {e}"))
+}
+
+/// Switches access back on for a file kept with `keep_file_access`. A file
+/// with no bookmark is left as it is: it may be reachable anyway.
+#[tauri::command]
+pub fn restore_file_access(app: tauri::AppHandle, path: String) {
+    let value = read_settings(&app);
+    if let Some(bytes) = value.get("fileBookmarks").and_then(|m| m.get(&path)).and_then(|v| v.as_array()) {
+        let bytes: Vec<u8> = bytes.iter().filter_map(|b| b.as_u64().map(|b| b as u8)).collect();
+        let _ = bookmark::resolve(&bytes);
+    }
 }
 
 #[cfg(test)]

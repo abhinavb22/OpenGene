@@ -146,8 +146,14 @@ fn append_text_file(path: String, text: String) -> Result<String, String> {
 /// A text file as it stands, or nothing at all when it is not there yet: how
 /// a process file is counted up before the next step is added to it.
 #[tauri::command]
-fn read_text_file(path: String) -> String {
-    std::fs::read_to_string(&path).unwrap_or_default()
+fn read_text_file(path: String) -> Result<String, String> {
+    match std::fs::read_to_string(&path) {
+        Ok(text) => Ok(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        // Anything else (no permission, not text) is not "a new file": say so
+        // rather than start the file over.
+        Err(e) => Err(format!("could not read {path}: {e}")),
+    }
 }
 
 /// Writes a cloning step (or any other text the app makes) to a file.
@@ -614,6 +620,8 @@ pub fn run() {
             web::save_in_folder,
             web::download_dir,
             web::set_download_dir,
+            web::keep_file_access,
+            web::restore_file_access,
             align_read,
             read_all_records,
             open_alignment_window

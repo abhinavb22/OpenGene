@@ -489,13 +489,23 @@ export function processTitle(path: string): string {
   return name.replace(/[_-]+/g, " ").trim() || "Cloning process";
 }
 
+/** Process files whose sandbox access was switched back on this session. */
+const restoredFiles = new Set<string>();
+
 /** Adds one step to the end of the process file, making it if need be. */
 async function addToProcess(step: Step, path: string): Promise<void> {
   const workspace = useWorkspace.getState();
   try {
+    // The App Sandbox forgets a picked file when the app quits; its bookmark,
+    // kept after each step, gives the access back.
+    if (!restoredFiles.has(path)) {
+      await invoke("restore_file_access", { path });
+      restoredFiles.add(path);
+    }
     const existing = await invoke<string>("read_text_file", { path });
     const text = processAddition(existing, step, processTitle(path));
     const fileName = await invoke<string>("append_text_file", { path, text });
+    await invoke("keep_file_access", { path }).catch(() => {});
     workspace.showNotice(`Step ${stepsIn(existing) + 1} added to ${fileName}`);
   } catch (err) {
     workspace.setError(String(err));
