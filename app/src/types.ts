@@ -154,6 +154,13 @@ export interface FragmentEnd {
   enzyme: string | null;
 }
 
+/**
+ * Where a sequence in a workspace came from. A source was brought in (opened,
+ * fetched, pasted); a generated one was made here by a step or a dialog; a
+ * final one is what a workflow ends in. Only sources start a workflow.
+ */
+export type SeqRole = "source" | "generated" | "final";
+
 export interface OpenedFile {
   path: string;
   fileName: string;

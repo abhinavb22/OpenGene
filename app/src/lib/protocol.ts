@@ -18,7 +18,7 @@ import { pcrProducts } from "./pcr";
 import { digestStep, ligationStep, pcrStep, type Step as StepRecord } from "./steps";
 import { formatBp } from "./seq";
 import type { EnzymeSet } from "./enzymes";
-import type { Primer, SeqRecord } from "../types";
+import type { Primer, SeqRecord, SeqRole } from "../types";
 
 export type StepKind = "source" | "pcr" | "digest" | "ligate";
 
@@ -51,7 +51,7 @@ export const EMPTY_PROTOCOL: Protocol = { steps: [] };
 
 /** What each kind of step is called, and what it needs feeding it. */
 export const STEP_KINDS: { kind: StepKind; label: string; takes: string }[] = [
-  { kind: "source", label: "Sequence", takes: "nothing: it is where a design starts" },
+  { kind: "source", label: "Input Sequence", takes: "nothing: it is where a design starts" },
   { kind: "pcr", label: "PCR", takes: "one sequence, the template" },
   { kind: "digest", label: "Digest", takes: "one sequence to cut" },
   { kind: "ligate", label: "Ligate", takes: "two or more fragments (one on its own to close a circle)" },
@@ -94,6 +94,18 @@ export function reserveStepIds(protocol: Protocol): void {
 
 export function addStep(protocol: Protocol, step: Step): Protocol {
   return { steps: [...protocol.steps, step] };
+}
+
+/**
+ * Puts a step in after `from`, on the line out of it: whatever `from` fed now
+ * takes the new step instead, and the new step takes `from`. With nothing fed
+ * yet it simply hangs the step under `from`.
+ */
+export function insertAfter(protocol: Protocol, from: string, step: Step): Protocol {
+  const rewired = protocol.steps.map((s) =>
+    s.inputs.includes(from) ? { ...s, inputs: s.inputs.map((i) => (i === from ? step.id : i)) } : s,
+  );
+  return { steps: [...rewired, { ...step, inputs: [from] }] };
 }
 
 /** Takes a step out, and unhooks it from everything it fed. */
@@ -175,43 +187,73 @@ export interface Placement {
 }
 
 /**
- * Lays the chart out top to bottom, as a tidy tree. A step sits one row below
- * the deepest step feeding it, so the sequences a design starts from all
- * share the first row. Each step is centred under what feeds it — straight under a
- * single input, midway under a ligation's parts — and steps that would land
- * on one another in a row are pushed apart.
+ * Lays the chart out top to bottom. Each sequence a design starts from, with
+ * everything that comes of it, gets a run of columns of its own: a step that
+ * feeds several others sits centred over them, and the next sequence's branch
+ * starts beyond the last column of this one, so branches never meet. A step
+ * that joins several inputs (a ligation) sits centred under them, with
+ * anything it goes on to hanging below it. A step sits one row below the
+ * deepest step feeding it, so the sequences a design starts from all share the
+ * first row. Steps that would still land on one another in a row are pushed apart.
  */
 export function chartLayout(protocol: Protocol): Map<string, Placement> {
   const known = new Set(protocol.steps.map((s) => s.id));
-  const inputsOf = (id: string) => (stepOf(protocol, id)?.inputs ?? []).filter((i) => known.has(i) && i !== id);
-  const consumers = new Map<string, string[]>(protocol.steps.map((s) => [s.id, []]));
-  for (const s of protocol.steps) for (const i of inputsOf(s.id)) consumers.get(i)!.push(s.id);
+  const inputsOf = (id: string) => [...new Set((stepOf(protocol, id)?.inputs ?? []).filter((i) => known.has(i) && i !== id))];
 
-  // Rows: one below the deepest step feeding it, so every sequence a design
-  // starts from sits on the first row.
   const depth = levels(protocol);
   const row = new Map<string, number>(protocol.steps.map((s) => [s.id, depth.get(s.id) ?? 0]));
 
-  // Columns: walk up from what the design makes, giving each starting step
-  // the next free column and each later step the middle of its inputs.
+  // A step with one input hangs under it in that input's branch. One with none
+  // starts a branch; one with several starts a branch of its own, below them.
+  const kids = new Map<string, string[]>(protocol.steps.map((s) => [s.id, []]));
+  const starts: string[] = [];
+  const joins: string[] = [];
+  for (const s of protocol.steps) {
+    const ins = inputsOf(s.id);
+    if (ins.length === 1) kids.get(ins[0])!.push(s.id);
+    else if (ins.length === 0) starts.push(s.id);
+    else joins.push(s.id);
+  }
+
   const col = new Map<string, number>();
-  const walking = new Set<string>();
-  let next = 0;
-  const place = (id: string): number => {
-    const have = col.get(id);
-    if (have !== undefined) return have;
-    walking.add(id);
-    const cols = inputsOf(id)
-      .filter((i) => !walking.has(i))
-      .map(place);
-    walking.delete(id);
-    const c = cols.length ? (Math.min(...cols) + Math.max(...cols)) / 2 : next++;
-    next = Math.max(next, Math.floor(c) + 1);
-    col.set(id, c);
-    return c;
+  const seen = new Set<string>();
+  /** Gives the branch under `id` consecutive columns from `left`; returns its column and width. */
+  const lay = (id: string, left: number, out: Map<string, number>): { col: number; width: number } => {
+    seen.add(id);
+    let at = left;
+    const cols: number[] = [];
+    for (const kid of kids.get(id)!) {
+      if (seen.has(kid)) continue;
+      const placed = lay(kid, at, out);
+      cols.push(placed.col);
+      at += placed.width;
+    }
+    const mid = cols.length ? (Math.min(...cols) + Math.max(...cols)) / 2 : left;
+    out.set(id, mid);
+    return { col: mid, width: Math.max(1, at - left) };
   };
-  for (const s of protocol.steps) if (!consumers.get(s.id)!.length) place(s.id);
-  for (const s of protocol.steps) place(s.id);
+
+  let next = 0;
+  for (const id of starts) next += lay(id, next, col).width;
+
+  // Joins in the order they can run: each under the middle of its inputs, its own branch centred there.
+  for (const id of [...joins].sort((x, y) => (depth.get(x) ?? 0) - (depth.get(y) ?? 0))) {
+    if (seen.has(id)) continue;
+    const have = inputsOf(id)
+      .map((i) => col.get(i))
+      .filter((c): c is number => c !== undefined);
+    const own = new Map<string, number>();
+    const placed = lay(id, 0, own);
+    if (!have.length) {
+      for (const [k, v] of own) col.set(k, v + next);
+      next += placed.width;
+      continue;
+    }
+    const shift = (Math.min(...have) + Math.max(...have)) / 2 - placed.col;
+    for (const [k, v] of own) col.set(k, v + shift);
+  }
+  // Anything left is caught in a loop: give it somewhere to sit.
+  for (const s of protocol.steps) if (!seen.has(s.id)) next += lay(s.id, next, col).width;
 
   // No two steps on top of one another: within a row, push right.
   const rows = new Map<number, string[]>();
@@ -231,11 +273,63 @@ export function chartLayout(protocol: Protocol): Map<string, Placement> {
   return new Map(protocol.steps.map((s) => [s.id, { row: row.get(s.id)!, col: col.get(s.id)! - left }]));
 }
 
+// ------------------------------------------------------------ colours
+
+/** One colour for each sequence a design starts from; they repeat past the last. */
+export const SOURCE_COLORS = [
+  "#4d9de0", // blue
+  "#e56b8f", // pink
+  "#5aa469", // green
+  "#f4a259", // orange
+  "#e6c84f", // yellow
+  "#9d7cf0", // purple
+  "#35c2c2", // teal
+  "#d65db1", // magenta
+  "#a3d95b", // lime
+  "#6c7ae0", // indigo
+];
+const NO_COLOUR = "#8b929c";
+
+function mixColours(colours: string[]): string {
+  if (!colours.length) return NO_COLOUR;
+  const sum = [0, 0, 0];
+  for (const c of colours) for (let i = 0; i < 3; i++) sum[i] += parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
+  return "#" + sum.map((v) => Math.round(v / colours.length).toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * A colour for every step: each starting sequence has its own, whatever is made
+ * from it carries that colour on, and a step that joins branches takes the mix
+ * of the sequences that went into it, each counted once.
+ */
+export function stepColors(protocol: Protocol): Map<string, string> {
+  const own = new Map<string, string>();
+  let n = 0;
+  for (const s of protocol.steps) if (s.kind === "source") own.set(s.id, SOURCE_COLORS[n++ % SOURCE_COLORS.length]);
+  const memo = new Map<string, Set<string>>();
+  const walking = new Set<string>();
+  const upstream = (id: string): Set<string> => {
+    const have = memo.get(id);
+    if (have) return have;
+    const out = new Set<string>();
+    const step = stepOf(protocol, id);
+    if (!step || walking.has(id)) return out;
+    walking.add(id);
+    if (own.has(id)) out.add(id);
+    for (const input of step.inputs) for (const src of upstream(input)) out.add(src);
+    walking.delete(id);
+    memo.set(id, out);
+    return out;
+  };
+  return new Map(protocol.steps.map((s) => [s.id, mixColours([...upstream(s.id)].map((id) => own.get(id)!))]));
+}
+
 // ------------------------------------------------------------ running
 
 /** What the protocol has to work with: the sequences and primers in the window. */
 export interface Catalogue {
-  sequences: { id: string; name: string; record: SeqRecord }[];
+  /** `role` missing reads as a source. */
+  sequences: { id: string; name: string; record: SeqRecord; role?: SeqRole }[];
   primers: Primer[];
   enzymeSet: EnzymeSet;
 }

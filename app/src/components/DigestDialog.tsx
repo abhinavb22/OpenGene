@@ -85,7 +85,7 @@ function DigestForm({ docs, startAt, close }: { docs: OpenedFile[]; startAt: num
     const { addDocument, showNotice } = useWorkspace.getState();
     for (const fragment of wanted) {
       const file = { path: "", fileName: `${fragment.record.name}.gb`, record: fragment.record, recordCount: 1 };
-      if (windowKind === "workspace") addDocument(file);
+      if (windowKind === "workspace") addDocument(file, "generated");
       else await openInNewWindow(file);
     }
     if (windowKind === "workspace") {

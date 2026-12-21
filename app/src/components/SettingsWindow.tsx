@@ -28,6 +28,13 @@ export function SettingsWindow() {
   return (
     <div className="settings-window">
       <section className="settings-section">
+        <h2>General</h2>
+        <div className="settings-box">
+          <h3>Appearance</h3>
+          <AppearanceField />
+        </div>
+      </section>
+      <section className="settings-section">
         <h2>Sequences</h2>
         <div className="settings-box">
           <h3>Plasmid layout</h3>
@@ -166,6 +173,21 @@ type Flag = {
 
 /** One remembered yes/no setting. */
 /** How newly linked sequencing reads are written in the GenBank file. */
+function AppearanceField() {
+  const value = useAppSettings((s) => s.appearance);
+  const { setAppSettings } = useAppSettings.getState();
+  return (
+    <label className="field">
+      <span>Theme</span>
+      <select value={value} onChange={(e) => setAppSettings({ appearance: e.target.value as AppSettings["appearance"] })}>
+        <option value="system">Match system</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </label>
+  );
+}
+
 function ReadStorageField() {
   const value = useAppSettings((s) => s.readStorage);
   const { setAppSettings } = useAppSettings.getState();

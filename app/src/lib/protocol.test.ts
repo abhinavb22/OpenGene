@@ -4,6 +4,7 @@ import {
   chartLayout,
   connect,
   disconnect,
+  insertAfter,
   levels,
   newStep,
   removeStep,
@@ -12,6 +13,8 @@ import {
   runProtocol,
   runSummary,
   setStep,
+  stepColors,
+  SOURCE_COLORS,
   wouldCycle,
   type Catalogue,
   type Protocol,
@@ -290,7 +293,72 @@ describe("laying the chart out top to bottom", () => {
   });
 });
 
+describe("keeping each sequence's branch to its own columns", () => {
+  it("moves the next branch over when a sequence gains more steps", () => {
+    const [a, b] = [source(), source()];
+    const kids = [1, 2, 3].map(() => ({ ...cut(), inputs: [a.id] }));
+    const pb = { ...pcr(), inputs: [b.id] };
+    const at = chartLayout({ steps: [a, b, ...kids, pb] });
+    const cols = kids.map((k) => at.get(k.id)!.col);
+    // The three cuts sit side by side, with their sequence centred over them.
+    expect(cols).toEqual([0, 1, 2]);
+    expect(at.get(a.id)!.col).toBe(1);
+    // The other sequence and its PCR start beyond them, in a column of their own.
+    expect(at.get(b.id)!.col).toBe(3);
+    expect(at.get(pb.id)!.col).toBe(3);
+  });
+
+  it("still centres a ligation under its inputs when a branch is wide", () => {
+    const [a, b] = [source(), source()];
+    const kids = [1, 2].map(() => ({ ...cut(), inputs: [a.id] }));
+    const pb = { ...pcr(), inputs: [b.id] };
+    const join = { ...newStep("ligate"), inputs: [kids[0].id, pb.id] };
+    const at = chartLayout({ steps: [a, b, ...kids, pb, join] });
+    expect(at.get(join.id)!.col).toBe((at.get(kids[0].id)!.col + at.get(pb.id)!.col) / 2);
+  });
+});
+
+describe("colouring the branches", () => {
+  it("gives each sequence a colour, carried down its steps and mixed where they join", () => {
+    const [a, b] = [source(), source()];
+    const pa = { ...pcr(), inputs: [a.id] };
+    const join = { ...newStep("ligate"), inputs: [pa.id, b.id] };
+    const colours = stepColors({ steps: [a, b, pa, join] });
+    expect(colours.get(a.id)).toBe(SOURCE_COLORS[0]);
+    expect(colours.get(b.id)).toBe(SOURCE_COLORS[1]);
+    expect(colours.get(pa.id)).toBe(colours.get(a.id));
+    const mixed = colours.get(join.id)!;
+    expect(mixed).not.toBe(colours.get(a.id));
+    expect(mixed).not.toBe(colours.get(b.id));
+    // Each red, green and blue is the average of the two.
+    const channel = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
+    for (let i = 0; i < 3; i++) {
+      const want = (channel(SOURCE_COLORS[0], i) + channel(SOURCE_COLORS[1], i)) / 2;
+      expect(Math.abs(channel(mixed, i) - want)).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
 describe("editing the chart", () => {
+  it("puts a step in on the line out of another, rewiring what it fed", () => {
+    const base: Protocol = {
+      steps: [
+        { id: "a", kind: "source", inputs: [] },
+        { id: "b", kind: "source", inputs: [] },
+        { id: "pcr", kind: "pcr", inputs: ["a"] },
+        { id: "lig", kind: "ligate", inputs: ["a", "b"] },
+      ],
+    };
+    const cut: Step = { id: "cut", kind: "digest", inputs: [] };
+    const out = insertAfter(base, "a", cut);
+    expect(out.steps.find((s) => s.id === "cut")?.inputs).toEqual(["a"]);
+    expect(out.steps.find((s) => s.id === "pcr")?.inputs).toEqual(["cut"]);
+    expect(out.steps.find((s) => s.id === "lig")?.inputs).toEqual(["cut", "b"]);
+    // With nothing fed yet it just hangs under the step.
+    const end = insertAfter(base, "pcr", cut);
+    expect(end.steps.find((s) => s.id === "cut")?.inputs).toEqual(["pcr"]);
+  });
+
   it("gives a new step an id no loaded step already has", () => {
     const loaded: Protocol = { steps: [{ id: "step-9000", kind: "source", inputs: [] }] };
     reserveStepIds(loaded);

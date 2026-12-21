@@ -129,4 +129,27 @@ describe("ligating", () => {
     expect(products.length).toBeGreaterThan(0);
     for (const p of products) expect(p.sequence).toHaveLength(a.sequence.length + b.sequence.length);
   });
+
+  it("keeps both sites when the insert has to go in the other way round", () => {
+    // A directional cloning: the vector reads XhoI … SacI, the insert SacI … XhoI,
+    // so the insert is turned over. Its overhangs must come with it.
+    const f = (n: number, k = 0) => "ACGTTGCA".repeat(n).slice(k);
+    const vector = record("vec", f(30) + "CTCGAG" + f(5) + "GAGCTC" + f(30), "circular");
+    const insert = record("ins", f(8) + "GAGCTC" + f(40) + "CTCGAG" + f(8));
+    const cut = (r: SeqRecord) => digest(r, [enzyme("SacI"), enzyme("XhoI")]);
+    const backbone = cut(vector).reduce((a, b) => (b.record.sequence.length > a.record.sequence.length ? b : a)).record;
+    const piece = cut(insert).reduce((a, b) => (b.record.sequence.length > a.record.sequence.length ? b : a)).record;
+    const circular = ligations([backbone, piece]).filter((p) => p.circular);
+    expect(circular).toHaveLength(1);
+    const seq = circular[0].sequence;
+    const doubled = seq + seq;
+    // Both sites are back, once each, and nothing was lost at the joins.
+    // (a site can straddle the origin, so look at the circle read round.)
+    const round = doubled.slice(0, seq.length + 5);
+    expect(round.match(/(?=GAGCTC)/g)).toHaveLength(1);
+    expect(round.match(/(?=CTCGAG)/g)).toHaveLength(1);
+    // Vector less its 5 repeats + two sites, plus the insert's 40 repeats + two sites.
+    expect(seq).toHaveLength(vector.sequence.length - 40 - 12 + 320 + 12);
+    expect(circular[0].order[1].flipped).toBe(true);
+  });
 });

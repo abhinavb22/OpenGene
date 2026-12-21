@@ -1,3 +1,4 @@
+import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { chooseAndOpen, loadProtocol, saveWorkspace, windowKind } from "../api";
 import { AddToWorkspace } from "./AddToWorkspace";
@@ -34,6 +35,46 @@ export function Toolbar() {
   );
 }
 
+
+/** Toolbar icons: a thermocycler profile, a cut line, two jigsaw pieces, a flowchart. */
+const ICONS: Record<string, React.ReactElement> = {
+  pcr: (
+    <>
+      <path className="icon-axis" d="M4 4v20h21" />
+      <path d="M6 9H9L11.5 20H14L16.5 14H19L21.5 20H24" strokeWidth="2.2" />
+    </>
+  ),
+  digest: (
+    <>
+      <path d="M8 14h4M16 14h4" />
+      <path d="M3.5 10.5l4 7m0-7l-4 7M20.5 10.5l4 7m0-7l-4 7" />
+      <path d="M14 8v12" strokeDasharray="2 2.5" opacity=".6" />
+    </>
+  ),
+  ligate: (
+    <>
+      <path d="M3 9h8v3a2 2 0 1 1 0 4v3H3z" />
+      <path d="M13 9h12v10H13v-3a2 2 0 1 0 0-4z" />
+    </>
+  ),
+  workflow: (
+    <>
+      <rect x="9" y="3" width="10" height="6" rx="1.5" />
+      <rect x="2" y="19" width="10" height="6" rx="1.5" />
+      <rect x="16" y="19" width="10" height="6" rx="1.5" />
+      <path d="M14 9v4M7 19v-6h14v6" />
+    </>
+  ),
+};
+
+function ToolIcon({ id }: { id: string }) {
+  return (
+    <svg className="tool-icon" viewBox="0 0 28 28" aria-hidden="true">
+      {ICONS[id]}
+    </svg>
+  );
+}
+
 /** What a workspace can be told to do. Each opens the dialog that does it. */
 const ACTIONS: { id: string; label: string; about: string; open: (open: boolean) => void }[] = [
   {
@@ -61,8 +102,8 @@ function WorkspaceActions() {
   return (
     <div className="workspace-actions" role="group" aria-label="Cloning actions">
       {ACTIONS.map(({ id, label, about, open }) => (
-        <button key={id} className="button" title={about} onClick={() => open(true)}>
-          {label}
+        <button key={id} className="button icon-button" title={`${label}: ${about}`} aria-label={label} onClick={() => open(true)}>
+          <ToolIcon id={id} />
         </button>
       ))}
       <WorkflowMenu />
@@ -100,8 +141,9 @@ function WorkflowMenu() {
   return (
     <div className="add-to-workspace" ref={box}>
       <button
-        className="button"
-        title="Design a workflow, or open a premade one"
+        className="button icon-button"
+        aria-label="Workflow"
+        title="Workflow: design one, or open a premade one"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
@@ -109,7 +151,7 @@ function WorkflowMenu() {
           setOpen((was) => !was);
         }}
       >
-        Workflow
+        <ToolIcon id="workflow" />
       </button>
       {open && (
         <div className="popover workspace-choices" role="menu" aria-label="Workflow">

@@ -16,11 +16,13 @@
   --primer-tail-fill: rgba(130, 138, 150, 0.2);
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, Cantarell, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --card-border: #111111;
+  --card-bg: #fafafa;
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #1c1d20;
     --panel: #232428;
     --border: #36383e;
@@ -36,7 +38,34 @@
     --primer-fill: rgba(70, 200, 184, 0.2);
     --primer-fill-active: rgba(70, 200, 184, 0.38);
     --primer-tail-fill: rgba(156, 163, 175, 0.22);
+    --card-border: var(--border);
+    --card-bg: var(--bg);
   }
+}
+:root[data-theme="dark"] {
+  --card-border: var(--border);
+  --card-bg: var(--bg);
+  --bg: #1c1d20;
+  --panel: #232428;
+  --border: #36383e;
+  --text: #e6e7ea;
+  --muted: #9ca3af;
+  --accent: #60a5fa;
+  --selection: rgba(96, 165, 250, 0.22);
+  --hover-row: rgba(96, 165, 250, 0.1);
+  --backbone: #a1a7b3;
+  --primer: #46c8b8;
+  --primer-tail: #2f7f77;
+  --primer-text: #7fe4d6;
+  --primer-fill: rgba(70, 200, 184, 0.2);
+  --primer-fill-active: rgba(70, 200, 184, 0.38);
+  --primer-tail-fill: rgba(156, 163, 175, 0.22);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 * {
@@ -1247,6 +1276,39 @@ body,
   -webkit-user-select: none;
   touch-action: none;
 }
+.workspace-item.role-source,
+.workspace-item.role-primers,
+.workspace-item.role-generated,
+.workspace-item.role-final {
+  padding-left: 12px;
+}
+.workspace-item.role-source::before,
+.workspace-item.role-primers::before,
+.workspace-item.role-generated::before,
+.workspace-item.role-final::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 5px;
+  bottom: 5px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--role-color);
+}
+.role-source { --role-color: #3b82f6; }
+.role-primers { --role-color: #f59e0b; }
+.role-generated { --role-color: #8b5cf6; }
+.role-final { --role-color: #10b981; }
+.role-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 6px 4px 0;
+  font-size: 11px;
+  color: var(--muted, #888);
+}
+.role-key span { display: inline-flex; align-items: center; gap: 4px; }
+.role-swatch { width: 4px; height: 10px; border-radius: 2px; background: var(--role-color); display: inline-block; }
 .workspace-item:hover {
   background: var(--border);
 }
@@ -2093,7 +2155,7 @@ input.editable-name:focus {
 }
 /* The card's flex-basis is its width beside other cards; stacked over its +
    it would set the height instead, so it is let go here. */
-.protocol-node > .protocol-card {
+.protocol-node > .protocol-cardwrap {
   flex: none;
 }
 .protocol-tail {
@@ -2188,7 +2250,7 @@ input.editable-name:focus {
   fill: none;
   stroke: var(--muted);
   stroke-width: 1.5;
-  opacity: 0.6;
+  opacity: 0.75;
 }
 
 .protocol-card {
@@ -2200,10 +2262,10 @@ input.editable-name:focus {
   flex-direction: column;
   gap: 6px;
   padding: 8px 10px 10px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--border);
+  border: 2px solid var(--card-border);
+  border-left: 5px solid var(--flow, var(--card-border));
   border-radius: 8px;
-  background: var(--bg);
+  background: var(--card-bg);
   font-size: 12px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
@@ -2212,7 +2274,7 @@ input.editable-name:focus {
   box-shadow: 0 0 0 2px var(--selection);
 }
 .protocol-card.good {
-  border-left-color: #5aa469;
+  border-left-color: var(--flow, #5aa469);
 }
 .protocol-card.warn {
   border-left-color: #e8a33d;
@@ -2251,13 +2313,20 @@ input.editable-name:focus {
   color: #92650f;
 }
 @media (prefers-color-scheme: dark) {
-  .protocol-error,
-  .protocol-summary.bad {
+  :root:not([data-theme="light"]) .protocol-error,
+  :root:not([data-theme="light"]) .protocol-summary.bad {
     color: #f87171;
   }
-  .protocol-warning {
+  :root:not([data-theme="light"]) .protocol-warning {
     color: #e8a33d;
   }
+}
+:root[data-theme="dark"] .protocol-error,
+:root[data-theme="dark"] .protocol-summary.bad {
+  color: #f87171;
+}
+:root[data-theme="dark"] .protocol-warning {
+  color: #e8a33d;
 }
 .protocol-wait {
   color: var(--muted);
@@ -2382,10 +2451,14 @@ input.editable-name:focus {
   font-size: 11.5px;
 }
 @media (prefers-color-scheme: dark) {
-  .import-problem {
+  :root:not([data-theme="light"]) .import-problem {
     color: #f87171;
     background: rgba(248, 113, 113, 0.12);
   }
+}
+:root[data-theme="dark"] .import-problem {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.12);
 }
 .settings-folder {
   margin: 0 0 2px;
@@ -2413,12 +2486,18 @@ input.editable-name:focus {
   fill: #eda393;
 }
 @media (prefers-color-scheme: dark) {
-  .seq-bases.edited {
+  :root:not([data-theme="light"]) .seq-bases.edited {
     fill: #f4a594;
   }
-  .seq-bases.complement.edited {
+  :root:not([data-theme="light"]) .seq-bases.complement.edited {
     fill: #d98b7c;
   }
+}
+:root[data-theme="dark"] .seq-bases.edited {
+  fill: #f4a594;
+}
+:root[data-theme="dark"] .seq-bases.complement.edited {
+  fill: #d98b7c;
 }
 
 /* The Sequencing tab: results stacked, each read with its alignment. */
@@ -2820,4 +2899,85 @@ input.editable-name:focus {
 }
 .map-primer.active .linear-primer-name {
   font-weight: 700;
+}
+/* A second + under the card, off to the right of the one on the line, with a
+   short line of its own up to the card: one sequence can go on into more than
+   one step. */
+.protocol-branch {
+  position: absolute;
+  top: 0;
+  left: calc(50% + 60px);
+  padding-top: 12px;
+}
+.protocol-branch::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  height: 12px;
+  border-left: 1.5px solid var(--border);
+}
+/* The enzyme box of a Digest card: a search field and, while it is in use,
+   the enzymes that match. */
+.protocol-enzyme-box {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.protocol-enzyme-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 132px;
+  overflow: auto;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.protocol-enzyme-option {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.protocol-enzyme-option:hover {
+  background: var(--hover-row);
+}
+
+.icon-button { padding: 4px 9px; display: inline-grid; place-items: center; }
+.tool-icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tool-icon .icon-axis { opacity: 0.45; }
+
+/* Info button beside a sequence's name. */
+.info-button {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font: italic 600 10px/1 Georgia, serif;
+  cursor: pointer;
+}
+.info-button:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.workspace-item .info-button {
+  visibility: hidden;
+}
+.workspace-item:hover .info-button {
+  visibility: visible;
 }

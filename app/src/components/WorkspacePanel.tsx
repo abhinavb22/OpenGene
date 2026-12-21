@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { useStore } from "zustand";
 import { chooseAndAdd, confirmDiscard, defaultWorkspaceName, renameWorkspace } from "../api";
 import { useWorkspace, type Workflow, type WorkspaceDoc } from "../store";
+import { InfoButton } from "./InfoDialog";
 import { EditableName } from "./EditableName";
 import { primerLibrary } from "../lib/workspaceFile";
 import { formatBp, visibleFeatures } from "../lib/seq";
@@ -61,6 +62,7 @@ function PanelBody() {
           ))}
           <PrimersItem />
         </ul>
+        <RoleKey />
         <p className="workspace-hint">Click to show in the active pane. Drag onto a pane to put it there.</p>
       </div>
       <button className="button workspace-add" onClick={() => void chooseAndAdd()}>
@@ -163,7 +165,7 @@ function SequenceItem({ entry }: { entry: WorkspaceDoc }) {
   const featureCount = visibleFeatures(record.features).length;
   return (
     <li
-      className={`workspace-item${isActive ? " active" : ""}${pane >= 0 ? " shown" : ""}`}
+      className={`workspace-item role-${entry.role}${isActive ? " active" : ""}${pane >= 0 ? " shown" : ""}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -172,7 +174,7 @@ function SequenceItem({ entry }: { entry: WorkspaceDoc }) {
         setGhost(null);
         markTarget(null);
       }}
-      title={doc.path}
+      title={`${ROLE_LABEL[entry.role]}${doc.path ? ` · ${doc.path}` : ""}`}
     >
       <TopologyIcon circular={record.topology === "circular"} />
       <div className="workspace-item-text">
@@ -190,6 +192,7 @@ function SequenceItem({ entry }: { entry: WorkspaceDoc }) {
           {pane + 1}
         </span>
       )}
+      <InfoButton store={entry.store} />
       <button className="workspace-remove" onClick={() => void remove()} aria-label={`Remove ${record.name} from the workspace`} title="Remove from workspace">
         ×
       </button>
@@ -199,6 +202,30 @@ function SequenceItem({ entry }: { entry: WorkspaceDoc }) {
         </div>
       )}
     </li>
+  );
+}
+
+const ROLE_LABEL = { source: "Source", generated: "Generated", final: "Output" } as const;
+
+/** What the colour strips mean, for the foot of the list. */
+function RoleKey() {
+  return (
+    <div className="role-key" aria-label="Colour key">
+      {(["source", "primers", "generated", "final"] as const).map((r) => (
+        <span key={r}>
+          <i className={`role-swatch role-${r}`} />
+          {r === "primers" ? "Primers" : ROLE_LABEL[r]}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function PrimerIcon() {
+  return (
+    <svg className="topology-icon" width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+      <path d="M2 11 H14 M10.5 7.5 L14 11 L10.5 14.5" />
+    </svg>
   );
 }
 
@@ -227,7 +254,8 @@ function PrimersItem() {
   );
   if (count === 0) return null;
   return (
-    <li className={`workspace-item${shown ? " active" : ""}`} onPointerDown={() => useWorkspace.getState().openPrimers(null)}>
+    <li className={`workspace-item role-primers${shown ? " active" : ""}`} onPointerDown={() => useWorkspace.getState().openPrimers(null)}>
+      <PrimerIcon />
       <div className="workspace-item-text">
         <div className="workspace-item-name">Primers</div>
         <div className="workspace-item-meta">

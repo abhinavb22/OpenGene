@@ -2,7 +2,7 @@
 // features, primers and linked reads), the primer library, and every workflow.
 // Pure logic; api.ts does the dialogs and the disk.
 
-import type { Primer, SeqRecord } from "../types";
+import type { Primer, SeqRecord, SeqRole } from "../types";
 import type { Protocol } from "./protocol";
 import { mergeReads } from "./reads";
 
@@ -15,6 +15,8 @@ export interface WorkspaceFileDoc {
   fileName: string;
   edited: boolean;
   record: SeqRecord;
+  /** Missing in files saved before roles existed: read as a source. */
+  role?: SeqRole;
 }
 
 export interface WorkspaceFileWorkflow {
@@ -62,7 +64,7 @@ export function primerLibrary(sequences: { id?: number; record: SeqRecord }[]): 
 
 export function buildWorkspaceFile(input: {
   name: string | null;
-  docs: { id: number; fileName: string; edited: boolean; record: SeqRecord }[];
+  docs: { id: number; fileName: string; edited: boolean; record: SeqRecord; role?: SeqRole }[];
   workflows: WorkspaceFileWorkflow[];
 }): WorkspaceFile {
   const sequences = input.docs.map((d) => ({
@@ -70,6 +72,7 @@ export function buildWorkspaceFile(input: {
     fileName: d.fileName,
     edited: d.edited,
     record: mergeReads(d.record),
+    role: d.role ?? ("source" as SeqRole),
   }));
   return {
     format: WORKSPACE_FORMAT,
@@ -102,8 +105,9 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
     version: f.version ?? WORKSPACE_VERSION,
     name: typeof f.name === "string" ? f.name : null,
     savedAt: f.savedAt ?? "",
-    sequences,
-    primers: f.primers ?? [],
+    // Files saved before roles existed read as sources; before the library, its primers come from the sequences.
+    sequences: sequences.map((s) => ({ ...s, role: s.role ?? "source" })),
+    primers: f.primers?.length ? f.primers : primerLibrary(sequences),
     workflows: (f.workflows ?? []).filter((w) => w && w.protocol && Array.isArray(w.protocol.steps)),
   };
 }

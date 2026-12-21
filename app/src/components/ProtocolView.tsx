@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { runWorkflow, saveProtocol } from "../api";
-import { enzymeChoices } from "../lib/digest";
+import { enzymeChoices, findEnzyme } from "../lib/digest";
 import { formatBp } from "../lib/seq";
 import {
   addStep,
@@ -15,6 +15,7 @@ import {
   runProtocol,
   runSummary,
   setStep,
+  stepColors,
   stepLabel,
   wouldCycle,
   type Catalogue,
@@ -26,6 +27,7 @@ import {
   type StepResult,
 } from "../lib/protocol";
 import { activeProtocol, useWorkspace } from "../store";
+import { MiniMap } from "./MiniMap";
 import type { Primer, SeqRecord } from "../types";
 
 /** Where a card sits, measured after it is drawn, so the joins can be drawn between them. */
@@ -42,6 +44,7 @@ export function ProtocolView() {
   // their identity between renders, which a list of fresh wrappers would not.
   const ids = useWorkspace(useShallow((s) => s.docs.map((d) => d.id)));
   const records = useWorkspace(useShallow((s) => s.docs.map((d) => d.store.getState().doc.record)));
+  const roles = useWorkspace(useShallow((s) => s.docs.map((d) => d.role)));
   const enzymeSet = useWorkspace((s) => s.docs[0]?.store.getState().enzymeSet ?? "commercial");
   const workflowId = useWorkspace((s) => s.activeWorkflow);
   const [selected, setSelected] = useState<string | null>(null);
@@ -54,11 +57,11 @@ export function ProtocolView() {
       }
     }
     return {
-      sequences: records.map((record, i) => ({ id: String(ids[i]), name: record.name, record })),
+      sequences: records.map((record, i) => ({ id: String(ids[i]), name: record.name, record, role: roles[i] })),
       primers,
       enzymeSet,
     };
-  }, [ids, records, enzymeSet]);
+  }, [ids, records, roles, enzymeSet]);
 
   const run: ProtocolRun = useMemo(() => runProtocol(protocol, catalogue), [protocol, catalogue]);
 
@@ -88,6 +91,7 @@ export function ProtocolView() {
   }, [protocol, run]);
 
   const chart = useMemo(() => placeChart(protocol, layout, heights), [protocol, layout, heights]);
+  const colours = useMemo(() => stepColors(protocol), [protocol]);
 
   /** What to call a step elsewhere on the chart: its kind, and what it made. */
   const nameOf = (id: string): string => {
@@ -102,6 +106,7 @@ export function ProtocolView() {
     return made ? `${label}: ${made.name}` : label;
   };
 
+  /** A new step: on its own, or as another branch off `from`. */
   const add = (kind: StepKind, from: string | null) => {
     // A workflow loaded with a workspace brings its own step ids; the counter
     // must clear them, or the new step shares an id and reads as a loop.
@@ -161,7 +166,7 @@ export function ProtocolView() {
       ) : (
         <div className="protocol-canvas">
           <div className="protocol-flow" ref={flow} style={{ width: chart.width, height: chart.height }}>
-            <Joins paths={chart.joins} />
+            <Joins paths={chart.joins} colours={colours} />
             {protocol.steps.map((step) => (
               <div
                 className="protocol-node"
@@ -169,26 +174,29 @@ export function ProtocolView() {
                 ref={hold(step.id)}
                 style={{ left: chart.at[step.id]?.x ?? 0, top: chart.at[step.id]?.y ?? 0 }}
               >
-                <StepCard
-                  step={step}
-                  result={run.results[step.id]}
-                  incoming={step.inputs.length === 1 ? (run.results[step.inputs[0]]?.record ?? null) : null}
-                  protocol={protocol}
-                  catalogue={catalogue}
-                  selected={selected === step.id}
-                  nameOf={nameOf}
-                  onSelect={() => setSelected(step.id)}
-                  onChange={(patch) => setProtocol(setStep(protocol, step.id, patch))}
-                  onRemove={() => {
-                    setProtocol(removeStep(protocol, step.id));
-                    if (selected === step.id) setSelected(null);
-                  }}
-                  onConnect={(from) => setProtocol(connect(protocol, from, step.id))}
-                  onDisconnect={(from) => setProtocol(disconnect(protocol, from, step.id))}
-                />
+                <div className="protocol-cardwrap">
+                  <StepCard
+                    step={step}
+                    colour={colours.get(step.id)}
+                    result={run.results[step.id]}
+                    incoming={step.inputs.length === 1 ? (run.results[step.inputs[0]]?.record ?? null) : null}
+                    protocol={protocol}
+                    catalogue={catalogue}
+                    selected={selected === step.id}
+                    nameOf={nameOf}
+                    onSelect={() => setSelected(step.id)}
+                    onChange={(patch) => setProtocol(setStep(protocol, step.id, patch))}
+                    onRemove={() => {
+                      setProtocol(removeStep(protocol, step.id));
+                      if (selected === step.id) setSelected(null);
+                    }}
+                    onConnect={(from) => setProtocol(connect(protocol, from, step.id))}
+                    onDisconnect={(from) => setProtocol(disconnect(protocol, from, step.id))}
+                  />
+                </div>
                 <div className="protocol-tail">
                   <AddButton
-                    label={`Add a step after ${nameOf(step.id)}`}
+                    label={`Add a step that takes ${nameOf(step.id)}`}
                     kinds={AFTER}
                     onPick={(kind) => add(kind, step.id)}
                   />
@@ -283,7 +291,7 @@ const GUESS = 160;
 
 interface Chart {
   at: Record<string, { x: number; y: number }>;
-  joins: { key: string; d: string }[];
+  joins: { key: string; from: string; d: string }[];
   start: { x: number; y: number };
   width: number;
   height: number;
@@ -337,7 +345,7 @@ function placeChart(protocol: Protocol, layout: Map<string, Placement>, heights:
           `M${x1},${y1} V${turn - r} Q${x1},${turn} ${x1 + sx * r},${turn}` +
           ` H${x2 - sx * r} Q${x2},${turn} ${x2},${turn + r} V${y2}`;
       }
-      joins.push({ key: `${input}->${step.id}`, d });
+      joins.push({ key: `${input}->${step.id}`, from: input, d });
     }
   }
 
@@ -347,17 +355,19 @@ function placeChart(protocol: Protocol, layout: Map<string, Placement>, heights:
     at,
     joins,
     start,
-    width: PAD * 2 + Math.max(widest, startCol) * SLOT + CARD,
+    // Sized to the cards alone, so the page centres on them; the start + to
+    // their right hangs outside and only adds to the scroll width.
+    width: PAD * 2 + widest * SLOT + CARD,
     height: y + PAD,
   };
 }
 
 /** The lines from each step to the ones it feeds. */
-function Joins({ paths }: { paths: { key: string; d: string }[] }) {
+function Joins({ paths, colours }: { paths: { key: string; from: string; d: string }[]; colours: Map<string, string> }) {
   return (
     <svg className="protocol-joins" aria-hidden="true">
       {paths.map((p) => (
-        <path key={p.key} d={p.d} />
+        <path key={p.key} d={p.d} style={{ stroke: colours.get(p.from) }} />
       ))}
     </svg>
   );
@@ -365,6 +375,8 @@ function Joins({ paths }: { paths: { key: string; d: string }[] }) {
 
 interface CardProps {
   step: Step;
+  /** What the branch it sits on is coloured: its sequence's, or the mix at a join. */
+  colour?: string;
   result: StepResult | undefined;
   /** What the step before it made, once that is known. */
   incoming: SeqRecord | null;
@@ -400,6 +412,7 @@ function StepCard(p: CardProps) {
   return (
     <div
       className={`protocol-card ${state}${p.selected ? " selected" : ""}`}
+      style={p.colour ? ({ "--flow": p.colour } as React.CSSProperties) : undefined}
       ref={p.hold}
       onPointerDown={p.onSelect}
       data-step={step.id}
@@ -442,6 +455,8 @@ function StepCard(p: CardProps) {
 
       <Settings step={step} result={result} incoming={p.incoming} catalogue={catalogue} onChange={p.onChange} />
 
+      {result?.record && <MiniMap record={result.record} />}
+
       <footer>
         {result?.error ? (
           <span className="protocol-error">{result.error}</span>
@@ -457,12 +472,12 @@ function StepCard(p: CardProps) {
           <button
             className="link-button"
             onClick={() => {
-              const id = addDocument({
-                path: "",
-                fileName: `${result.record!.name}.gb`,
-                record: result.record!,
-                recordCount: 1,
-              });
+              // What nothing else takes in is where the design ends.
+              const final = !protocol.steps.some((other) => other.inputs.includes(step.id));
+              const id = addDocument(
+                { path: "", fileName: `${result.record!.name}.gb`, record: result.record!, recordCount: 1 },
+                final ? "final" : "generated",
+              );
               openInPane(id, 0);
               // Show what was opened, rather than leaving it behind the chart.
               setWorkspaceView("panes");
@@ -493,10 +508,13 @@ function Settings({
   if (step.kind === "source") {
     return (
       <label className="protocol-field">
-        Sequence
+        Seq
         <select value={step.source ?? ""} onChange={(e) => onChange({ source: e.target.value })}>
           <option value="">Choose…</option>
-          {catalogue.sequences.map((s) => (
+          {/* Only sequences brought in start a workflow; one already chosen stays listed. */}
+          {catalogue.sequences
+            .filter((s) => (s.role ?? "source") === "source" || s.id === step.source)
+            .map((s) => (
             <option key={s.id} value={s.id}>
               {s.name} ({formatBp(s.record.sequence.length)} bp)
             </option>
@@ -563,7 +581,11 @@ function Settings({
   return <PickField step={step} result={result} label="Molecule" hint="circles first" onChange={onChange} />;
 }
 
-/** Enzymes to cut with: those that cut what is coming in, if that is known yet. */
+/**
+ * Enzymes to cut with, found by typing, as in the Digest dialog: the box
+ * narrows the enzymes that cut what is coming in as you type; click one, or
+ * press Enter to take the top match (or the enzyme named exactly).
+ */
 function EnzymePicker({
   step,
   incoming,
@@ -575,28 +597,74 @@ function EnzymePicker({
   catalogue: Catalogue;
   onChange: (patch: Partial<Step>) => void;
 }) {
-  const choices = useMemo(
-    () => (incoming ? enzymeChoices(incoming, catalogue.enzymeSet).slice(0, 60) : []),
-    [incoming, catalogue.enzymeSet],
-  );
+  const choices = useMemo(() => (incoming ? enzymeChoices(incoming, catalogue.enzymeSet) : []), [incoming, catalogue.enzymeSet]);
+  const [query, setQuery] = useState("");
+  const [focused, setFocused] = useState(false);
   const chosen = step.enzymes ?? [];
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return choices
+      .filter((c) => !chosen.includes(c.name))
+      .filter((c) => !q || c.name.toLowerCase().includes(q) || c.group.site.toLowerCase().includes(q))
+      .slice(0, 40);
+  }, [choices, chosen, query]);
   if (!incoming) return <span className="protocol-note">Hook a sequence in to choose enzymes.</span>;
+
+  const take = (name: string) => {
+    if (!chosen.includes(name)) onChange({ enzymes: [...chosen, name] });
+    setQuery("");
+  };
+  const enter = () => {
+    const typed = query.trim();
+    if (!typed) return;
+    // An enzyme named in full is taken even when it does not cut here: the step then says so.
+    const named = findEnzyme(typed, catalogue.enzymeSet)?.names[0];
+    const exact = choices.find((c) => c.name.toLowerCase() === typed.toLowerCase())?.name;
+    const pick = exact ?? matches[0]?.name ?? named;
+    if (pick) take(pick);
+  };
+
   return (
-    <select
-      className="protocol-feed"
-      value=""
-      aria-label="Add an enzyme"
-      onChange={(e) => e.target.value && onChange({ enzymes: [...chosen, e.target.value] })}
-    >
-      <option value="">Add enzyme…</option>
-      {choices
-        .filter((choice) => !chosen.includes(choice.name))
-        .map((choice) => (
-          <option key={choice.name} value={choice.name}>
-            {choice.name} · {choice.cuts} cut{choice.cuts === 1 ? "" : "s"}
-          </option>
-        ))}
-    </select>
+    <div className="protocol-enzyme-box">
+      <input
+        type="search"
+        placeholder="Search enzymes"
+        aria-label="Search enzymes"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            enter();
+          } else if (e.key === "Escape") {
+            setQuery("");
+            e.currentTarget.blur();
+          }
+        }}
+      />
+      {(focused || query) && (
+        <div className="protocol-enzyme-list" role="listbox" aria-label="Enzymes">
+          {matches.map((c) => (
+            <button
+              key={c.name}
+              role="option"
+              aria-selected="false"
+              className="protocol-enzyme-option"
+              // Keeps the box focused, so the list stays open between picks.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => take(c.name)}
+            >
+              <span className="enzyme-name">{c.name}</span>
+              <span className="enzyme-site">{c.group.site}</span>
+              <span className="enzyme-cuts">{c.cuts === 1 ? "1 cut" : `${c.cuts} cuts`}</span>
+            </button>
+          ))}
+          {!matches.length && <p className="empty-note">No enzyme matching that cuts this sequence.</p>}
+        </div>
+      )}
+    </div>
   );
 }
 

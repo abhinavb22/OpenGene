@@ -49,35 +49,59 @@ function flipEnd(end: End): End {
   return { kind: end.kind, top: reverseComplement(end.top), enzyme: end.enzyme };
 }
 
-/** A part the other way round: its ends swap and each is read the other way. */
+/**
+ * A part the other way round: its ends swap and each is read the other way.
+ *
+ * A fragment's sequence is its top strand, so it holds an end's overhang only
+ * where the top strand carries it (a 5′ end on the left, a 3′ end on the
+ * right). Turned over, the other strand becomes the top: the overhangs it
+ * carried have to be added (they are `end.top`, read along the old top
+ * strand) and the ones it did not have taken off. Without this a flipped
+ * fragment drops its overhangs and the ligated site loses those bases.
+ */
 function flip(part: Part): Part {
+  const { left, right } = part;
+  const len = part.record.sequence.length;
+  const cutLeft = left.kind === "5" ? Math.min(left.top.length, len) : 0;
+  const cutRight = right.kind === "3" ? Math.min(right.top.length, len - cutLeft) : 0;
+  const addLeft = right.kind === "5" ? reverseComplement(right.top) : "";
+  const addRight = left.kind === "3" ? reverseComplement(left.top) : "";
+  const kept = part.record.sequence.slice(cutLeft, len - cutRight);
   return {
-    record: { ...part.record, sequence: reverseComplement(part.record.sequence), features: flipFeatures(part.record) },
-    left: flipEnd(part.right),
-    right: flipEnd(part.left),
+    record: {
+      ...part.record,
+      sequence: addLeft + reverseComplement(kept) + addRight,
+      features: flipFeatures(part.record, cutLeft, cutRight, addLeft.length),
+    },
+    left: flipEnd(right),
+    right: flipEnd(left),
   };
 }
 
-function flipFeatures(record: SeqRecord): Feature[] {
+/** Features turned over with their fragment: bases trimmed from either end clip them, bases added shift them. */
+function flipFeatures(record: SeqRecord, cutLeft: number, cutRight: number, addLeft: number): Feature[] {
   const len = record.sequence.length;
-  return record.features.map((f) => ({
-    ...f,
-    strand: f.strand === "forward" ? ("reverse" as const) : ("forward" as const),
-    location: {
-      raw: "",
-      spans: f.location.spans
-        .map(
-          (s): Span => ({
-            start: len - s.end,
-            end: len - s.start,
-            strand: s.strand === "forward" ? "reverse" : "forward",
-            partialStart: s.partialEnd,
-            partialEnd: s.partialStart,
-          }),
-        )
-        .sort((a, b) => a.start - b.start),
-    },
-  }));
+  const lo = cutLeft;
+  const hi = len - cutRight;
+  const out: Feature[] = [];
+  for (const f of record.features) {
+    const spans = f.location.spans
+      .map((s) => ({ ...s, start: Math.max(s.start, lo), end: Math.min(s.end, hi), clipS: s.start < lo, clipE: s.end > hi }))
+      .filter((s) => s.end > s.start)
+      .map(
+        (s): Span => ({
+          start: hi - s.end + addLeft,
+          end: hi - s.start + addLeft,
+          strand: s.strand === "forward" ? "reverse" : "forward",
+          partialStart: s.partialEnd || s.clipE,
+          partialEnd: s.partialStart || s.clipS,
+        }),
+      )
+      .sort((a, b) => a.start - b.start);
+    if (!spans.length) continue;
+    out.push({ ...f, strand: f.strand === "forward" ? "reverse" : "forward", location: { raw: "", spans } });
+  }
+  return out;
 }
 
 /**

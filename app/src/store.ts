@@ -9,13 +9,14 @@
 import { createContext, useContext } from "react";
 import { create, useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import type { AlignedTrace, Feature, OpenedFile, Primer, SeqRecord, Selection } from "./types";
+import type { AlignedTrace, Feature, OpenedFile, Primer, SeqRecord, SeqRole, Selection } from "./types";
 import { featureSelection, reverseComplement } from "./lib/seq";
 import { primerSelection } from "./lib/primers";
 import { codonsSelection } from "./lib/copy";
 import type { Codon } from "./lib/translate";
 import { DEFAULT_FONT_SIZE, FONT_SIZES } from "./lib/sequenceLayout";
 import type { EnzymeSet } from "./lib/enzymes";
+import { withInfo, type RecordInfo } from "./lib/recordInfo";
 import { flipSelection, moveSelection, reverseComplementRecord, setOrigin } from "./lib/transform";
 import { orientToOri, orientationNotice } from "./lib/orient";
 import { withTrace, withoutTrace } from "./lib/trace";
@@ -162,6 +163,8 @@ export interface DocState {
   reverseComplementDoc: () => void;
   /** Number a circular sequence from `at` (Edit → Set Origin Here). */
   setOriginAt: (at: number) => void;
+  /** Change the locus name, definition, accession and molecule type. */
+  setInfo: (info: RecordInfo) => void;
   /** Select amino acids (given in reading order) and the DNA that codes for them. */
   selectCodons: (codons: Codon[]) => void;
   hover: (index: number | null) => void;
@@ -422,6 +425,10 @@ export function createDocStore(opened: OpenedFile): DocStore {
           hoveredPrimer: null,
         });
       },
+      setInfo: (info) => {
+        const { doc } = get();
+        set({ doc: { ...doc, record: withInfo(doc.record, info) }, edited: true });
+      },
       setOriginAt: (at) => {
         const { doc, selection } = get();
         const len = doc.record.sequence.length;
@@ -668,6 +675,7 @@ export const MAX_PANES = 4;
 export interface WorkspaceDoc {
   id: number;
   store: DocStore;
+  role: SeqRole;
 }
 
 const FONT_SIZE_KEY = "opengene.fontSize";
@@ -730,7 +738,8 @@ interface WorkspaceState {
   activeWorkflow: number | null;
 
   /** Add a sequence (or bring it forward if that file is already open) and show it. */
-  addDocument: (file: OpenedFile) => number;
+  /** Adds a sequence; it is a source unless something here made it. */
+  addDocument: (file: OpenedFile, role?: SeqRole) => number;
   removeDocument: (id: number) => void;
   /** Show a sequence in a pane (the active one by default). If it is already visible elsewhere, the two panes swap. */
   showInPane: (id: number, pane?: number) => void;
@@ -804,7 +813,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   workflows: [],
   activeWorkflow: null,
 
-  addDocument: (file) => {
+  addDocument: (file, role = "source") => {
     // A sequence that came from a file is only opened once; one made here (a
     // PCR product, say) has no path and is always new.
     const existing = file.path ? get().docs.find((d) => d.store.getState().doc.path === file.path) : undefined;
@@ -827,7 +836,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     const store = createDocStore(opened);
     // What is on screen is no longer what the file holds.
     if (moved) store.setState({ edited: true });
-    set({ docs: [...get().docs, { id, store }], panes: next, activePane: target, error: null });
+    set({ docs: [...get().docs, { id, store, role }], panes: next, activePane: target, error: null });
     const notice = moved ? orientationNotice(opened.record.name, laid) : null;
     if (notice) get().showNotice(notice);
     return id;

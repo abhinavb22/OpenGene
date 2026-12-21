@@ -29,6 +29,8 @@ export interface AppSettings {
    * also writes every base of the read, which other programs can read directly.
    */
   readStorage: "compact" | "full";
+  /** Light or dark, or follow the system. */
+  appearance: "system" | "light" | "dark";
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -38,6 +40,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   insertionFeatures: true,
   processFile: null,
   readStorage: "compact",
+  appearance: "system",
 };
 
 function stored(): AppSettings {
@@ -52,6 +55,7 @@ function stored(): AppSettings {
       insertionFeatures: flag(saved.insertionFeatures, DEFAULT_APP_SETTINGS.insertionFeatures),
       processFile: typeof saved.processFile === "string" ? saved.processFile : null,
       readStorage: saved.readStorage === "full" ? "full" : "compact",
+      appearance: saved.appearance === "light" || saved.appearance === "dark" ? saved.appearance : "system",
     };
   } catch {
     return DEFAULT_APP_SETTINGS;
@@ -73,6 +77,7 @@ function settingsOf(state: AppSettings): AppSettings {
     insertionFeatures: state.insertionFeatures,
     processFile: state.processFile,
     readStorage: state.readStorage,
+    appearance: state.appearance,
   };
 }
 
@@ -100,3 +105,13 @@ export function appSettings(): AppSettings {
 export async function connectAppSettings(): Promise<() => void> {
   return receive("app-settings", (settings) => useAppSettings.getState().takeAppSettings(settings));
 }
+
+/** Mark the page light or dark; the stylesheet follows the system when neither is set. */
+function applyAppearance(appearance: AppSettings["appearance"]) {
+  if (appearance === "system") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", appearance);
+}
+applyAppearance(useAppSettings.getState().appearance);
+useAppSettings.subscribe((state, prev) => {
+  if (state.appearance !== prev.appearance) applyAppearance(state.appearance);
+});

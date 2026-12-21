@@ -587,3 +587,5 @@ File → Save Workspace… (or Save… in the workspace panel) writes one self-c
 - Cut fragments show their sticky ends in the sequence view: the bottom strand stops short under a single-stranded top, and runs on past the top strand where it carries the overhang.
 
 - Workflow chart runs top to bottom as a tidy tree: each step sits under what feeds it, ligations centre under their parts, and joins are straight lines with one rounded turn.
+
+- Workspace sequences are marked internally as source, generated (made by a step or dialog) or final (what a workflow ends in); a workflow's Sequence step lists only sources. Each workflow card has a + on its right to branch another step off it; the + under a card puts a step in between it and what it feeds.

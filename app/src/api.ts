@@ -292,7 +292,7 @@ export async function saveWorkspace(): Promise<void> {
       name,
       docs: ws.docs.map((d) => {
         const s = d.store.getState();
-        return { id: d.id, fileName: s.doc.fileName, edited: s.edited, record: s.doc.record };
+        return { id: d.id, fileName: s.doc.fileName, edited: s.edited, record: s.doc.record, role: d.role };
       }),
       workflows: ws.workflows,
     });
@@ -366,7 +366,10 @@ async function loadWorkspacePath(path: string): Promise<void> {
         continue;
       }
       newSeqs++;
-      const id = useWorkspace.getState().addDocument({ path: "", fileName: s.fileName, record: s.record, recordCount: 1 });
+      const role = s.role === "generated" || s.role === "final" ? s.role : "source";
+      const id = useWorkspace
+        .getState()
+        .addDocument({ path: "", fileName: s.fileName, record: s.record, recordCount: 1 }, role);
       ids.set(s.id, id);
       if (s.edited) useWorkspace.getState().docs.find((d) => d.id === id)?.store.setState({ edited: true });
     }
@@ -425,7 +428,10 @@ export function runWorkflow(workflowId: number, protocol: Protocol, run: Protoco
     if (!step || step.kind === "source" || !record) continue;
     outputs[stepId] = useWorkspace
       .getState()
-      .addDocument({ path: "", fileName: `${record.name}.gb`, record, recordCount: 1 });
+      .addDocument(
+        { path: "", fileName: `${record.name}.gb`, record, recordCount: 1 },
+        run.products.includes(stepId) ? "final" : "generated",
+      );
     added++;
   }
   // Making sequences must not shuffle what the panes were showing.

@@ -13,6 +13,7 @@ import { SideTools } from "./SideTools";
 import { FeatureDialog } from "./FeatureDialog";
 import { PrimerDialog } from "./PrimerDialog";
 import { BottomStrandDialog } from "./BottomStrandDialog";
+import { InfoButton } from "./InfoDialog";
 import { ManageReadsDialog } from "./ManageReadsDialog";
 import { ReadsWarningDialog } from "./ReadsWarningDialog";
 
@@ -74,6 +75,7 @@ function PaneContent({ number }: { number: number | null }) {
           <div className="doc-title" title={doc.path}>
             <strong>{name}</strong>
             {edited && <span className="edited-dot" title="Features changed since opening (not saved)" />}
+            <InfoButton store={store} />
             {definition && definition.replace(/\.$/, "") !== name && <span className="definition">{definition}</span>}
           </div>
         </div>
