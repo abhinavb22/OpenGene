@@ -63,7 +63,11 @@ jobs:
           rustup update stable --no-self-update
           rustup default stable
           if [ "$RUNNER_OS" = macOS ]; then rustup target add aarch64-apple-darwin x86_64-apple-darwin; fi
-          if [ "$RUNNER_OS" = Windows ]; then rustup target add x86_64-pc-windows-gnu; fi
+          # The toolchain itself too, not only the target: it decides the format of the icon resource.
+          if [ "$RUNNER_OS" = Windows ]; then
+            rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --no-self-update --force-non-host
+            rustup default stable-x86_64-pc-windows-gnu
+          fi
 
       - uses: actions/cache@v6
         with:
@@ -76,7 +80,7 @@ jobs:
       - name: Link the MinGW runtime statically
         if: runner.os == 'Windows'
         shell: bash
-        run: find /c/mingw64 \( -name 'libpthread.dll.a' -o -name 'libwinpthread.dll.a' -o -name 'libgcc_s.a' -o -name 'libz.dll.a' \) -print -delete
+        run: find /c/mingw64 \( -name 'libpthread.dll.a' -o -name 'libwinpthread.dll.a' -o -name 'libz.dll.a' \) -print -delete
 
       # A cached target must not carry an older version's installers along.
       - name: Clear old installers
