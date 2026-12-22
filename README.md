@@ -1,5 +1,17 @@
 # OpenGene
 
+This is an open-source app built entirely with Claude. I have no coding experience
+in RUST or Typescript. I have used Serial Cloner for years to design my cloning 
+experiments but I hate its UI. Also it does not run on Mac. 
+I love the SnapGene UI but its not so useful without its paid features. My vision 
+for this app is to have a very user friendly interface similar to SnapGene, but 
+have all of the functionalities as Serial Cloner and make it fully free and open-sourced.
+
+The design choices and features are entirely mine and I do
+manually check if it works correctly. 
+
+The following info is written by Claude:
+
 An open-source, cross-platform sequence viewer, primer designer and cloning
 simulator, built from scratch. Runs on macOS, Windows and Linux.
 
