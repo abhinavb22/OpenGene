@@ -23,7 +23,7 @@ jobs:
       matrix:
         include:
           - name: macos
-            os: macos-latest
+            os: macos-15
             args: --target universal-apple-darwin --bundles app,dmg
           # The oldest Ubuntu available: a build only runs on its own glibc or newer.
           - name: linux
