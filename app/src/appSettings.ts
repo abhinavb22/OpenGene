@@ -31,6 +31,8 @@ export interface AppSettings {
   readStorage: "compact" | "full";
   /** Light or dark, or follow the system. */
   appearance: "system" | "light" | "dark";
+  /** Look for a newer release on GitHub as the app starts. */
+  checkForUpdates: boolean;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -41,6 +43,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   processFile: null,
   readStorage: "compact",
   appearance: "system",
+  checkForUpdates: true,
 };
 
 function stored(): AppSettings {
@@ -56,6 +59,7 @@ function stored(): AppSettings {
       processFile: typeof saved.processFile === "string" ? saved.processFile : null,
       readStorage: saved.readStorage === "full" ? "full" : "compact",
       appearance: saved.appearance === "light" || saved.appearance === "dark" ? saved.appearance : "system",
+      checkForUpdates: flag(saved.checkForUpdates, DEFAULT_APP_SETTINGS.checkForUpdates),
     };
   } catch {
     return DEFAULT_APP_SETTINGS;
@@ -78,6 +82,7 @@ function settingsOf(state: AppSettings): AppSettings {
     processFile: state.processFile,
     readStorage: state.readStorage,
     appearance: state.appearance,
+    checkForUpdates: state.checkForUpdates,
   };
 }
 

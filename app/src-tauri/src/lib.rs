@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
+mod updates;
 mod web;
 
 /// Label of the separate window that lists every feature.
@@ -560,7 +561,10 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(feature = "updater")]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(PendingFiles(Mutex::new(command_line_files()), AtomicBool::new(false)))
@@ -631,6 +635,9 @@ pub fn run() {
             save_text_file,
             append_text_file,
             read_text_file,
+            updates::updates_supported,
+            updates::check_for_update,
+            updates::install_update,
             web::fetch_web,
             web::save_in_folder,
             web::download_dir,

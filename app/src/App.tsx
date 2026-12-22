@@ -3,6 +3,7 @@ import { connectDesktop, inDesktopApp, setWindowTitle, windowKind, windowLabel }
 import { receive, send } from "./bus";
 import { connectTmSettings } from "./tmSettings";
 import { connectAppSettings } from "./appSettings";
+import { checkForUpdateAtLaunch } from "./updates";
 import { DocContext, activeDocStore, useActiveDocStore, useWorkspace, type DocStore } from "./store";
 import { copyContent, runCopy } from "./copyCommands";
 import { Notice } from "./components/Notice";
@@ -174,6 +175,14 @@ export default function App() {
     let disconnect = () => {};
     void connectDesktop(runCommand).then((d) => (disconnect = d));
     return () => disconnect();
+  }, []);
+
+  // The first window asks once for the whole app. The timer keeps
+  // StrictMode's double mount in development from asking twice.
+  useEffect(() => {
+    if (!inDesktopApp || windowLabel !== "main") return;
+    const timer = setTimeout(() => void checkForUpdateAtLaunch(), 1500);
+    return () => clearTimeout(timer);
   }, []);
 
   // The Tm calculator and the plasmid layout rules are one choice for the

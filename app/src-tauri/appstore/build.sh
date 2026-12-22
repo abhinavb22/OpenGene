@@ -20,7 +20,8 @@ else
   TARGET=aarch64-apple-darwin
 fi
 npm run tauri build -- --bundles app --target "$TARGET" \
-  --config src-tauri/tauri.appstore.conf.json
+  --config src-tauri/tauri.appstore.conf.json \
+  -- --no-default-features   # no self-updater: the App Store does that
 APP="../target/$TARGET/release/bundle/macos/OpenGene.app"
 xcrun productbuild --sign "$PKG_SIGN" --component "$APP" /Applications src-tauri/appstore/OpenGene.pkg
 echo "Upload src-tauri/appstore/OpenGene.pkg with the Transporter app."

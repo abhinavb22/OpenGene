@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { connectTmSettings } from "../tmSettings";
 import { connectAppSettings, useAppSettings, type AppSettings } from "../appSettings";
 import { TmSettingsFields } from "./TmSettings";
+import { checkForUpdateNow, updatesSupported } from "../updates";
 import { chooseDownloadFolder, chooseProcessFile, downloadFolder } from "../api";
 
 const inDesktopApp = "__TAURI_INTERNALS__" in window;
@@ -52,6 +53,7 @@ export function SettingsWindow() {
           <h3>Appearance</h3>
           <AppearanceField />
         </div>
+        <UpdatesBox />
       </section>
       )}
       {tab === "sequences" && (
@@ -233,7 +235,38 @@ type Flag = {
   [K in keyof AppSettings]: AppSettings[K] extends boolean ? K : never;
 }[keyof AppSettings];
 
-/** One remembered yes/no setting. */
+/** Only in builds that update themselves: not the Mac App Store one. */
+function UpdatesBox() {
+  const [supported, setSupported] = useState(false);
+  const [status, setStatus] = useState("");
+  useEffect(() => {
+    void updatesSupported().then(setSupported);
+  }, []);
+  if (!supported) return null;
+  return (
+    <div className="settings-box">
+      <h3>Updates</h3>
+      <Toggle
+        name="checkForUpdates"
+        label="Check for updates when OpenGene starts"
+        note="Asks GitHub for the newest version. Nothing is installed until you say so."
+      />
+      <p className="settings-note">
+        <button
+          className="link-button"
+          onClick={() => {
+            setStatus("Checking…");
+            void checkForUpdateNow().then(setStatus);
+          }}
+        >
+          Check Now
+        </button>{" "}
+        {status}
+      </p>
+    </div>
+  );
+}
+
 /** How newly linked sequencing reads are written in the GenBank file. */
 function AppearanceField() {
   const value = useAppSettings((s) => s.appearance);
@@ -272,6 +305,7 @@ function ReadStorageField() {
   );
 }
 
+/** One remembered yes/no setting. */
 function Toggle({ name, label, note }: { name: Flag; label: string; note: string }) {
   const value = useAppSettings((s) => s[name]);
   const { setAppSettings } = useAppSettings.getState();
