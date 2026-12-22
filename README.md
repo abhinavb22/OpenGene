@@ -589,3 +589,17 @@ File → Save Workspace… (or Save… in the workspace panel) writes one self-c
 - Workflow chart runs top to bottom as a tidy tree: each step sits under what feeds it, ligations centre under their parts, and joins are straight lines with one rounded turn.
 
 - Workspace sequences are marked internally as source, generated (made by a step or dialog) or final (what a workflow ends in); a workflow's Sequence step lists only sources. Each workflow card has a + on its right to branch another step off it; the + under a card puts a step in between it and what it feeds.
+
+- The toolbar's workflow icon (⌘⇧E) switches a workspace between two modes. In workflow mode the right pane lists the workflows, with **+ New workflow** and **Open workflow…** under them; click one to show it, double-click its name to rename it. Switching it off brings the sequences list back.
+
+- A workspace keeps one **Manual** workflow: every PCR, digest and ligation run from the toolbar dialogs is written into it as a step, hooked onto the sequence it ran on (or onto the step that made it, where a digest fragment is ligated on). It is a record, so it cannot be renamed, edited or re-run — only shown, saved as Markdown, or removed. It starts itself on the first hand-run action and does not take the window off what it was showing.
+
+- In a workspace window, a PCR product and a ligation product now stay in the workspace (as *generated* and *final*) instead of opening in a window of their own, the way digest fragments already did. So a hand-run chain — PCR, digest, ligate — keeps every piece in one place, and the Manual workflow hooks each step onto the one that fed it. A plain sequence window has no list to keep them in, so there they still open on their own.
+
+- Copy button on each primer card copies the sequence 5′→3′.
+- Primer groups (new-group field, per-card group picker, saved in the workspace file) and an Export TSV button on the primer view: group, name, 5′ overhang, complementary seq, full seq, full Tm, partial Tm; default file name `<workspace>_primers.tsv`.
+- Central primer repository: every primer made in the primer dialog is recorded (name, sequence, target sequence, time) in the app's storage, shared by all windows. The primer TSV gains Created and Target DNA columns, filled from it.
+- Primer repository dialog (Repository button on the primer view): search every primer made in the app and export it as a TSV (`opengene_primer_repository.tsv`).
+- Show All Primers in a workspace shows the primers of every sequence in it (not the last viewed one); the group dropdown on a primer card has "+ New group…".
+- Workspaces save as `.ogspace` files (JSON inside) carrying a `file_protocol_version`. Older `.json` workspaces still open, and the first Save makes an `.ogspace` copy, leaving the `.json` as it was; a file from a newer OpenGene is refused with a message. Double-click or drop an `.ogspace` to open it.
+- Sequence windows and workspace windows never share a tab bar: a workspace opened from (or dropped on) a sequence window gets its own window.

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { openInNewWindow, saveStep } from "../api";
+import { openInNewWindow, saveStep, windowKind } from "../api";
 import { appSettings } from "../appSettings";
 import { pcrStep } from "../lib/steps";
 import { StepToggle } from "./StepToggle";
@@ -42,6 +42,7 @@ export function PcrDialog() {
   const open = useWorkspace((s) => s.pcrDialog);
   const openPcrDialog = useWorkspace((s) => s.openPcrDialog);
   const docs = useWorkspace(useShallow((s) => s.docs.map((d) => d.store.getState().doc)));
+  const ids = useWorkspace(useShallow((s) => s.docs.map((d) => d.id)));
   const activeId = useWorkspace((s) => s.panes[s.activePane]);
   const activeIndex = useWorkspace((s) => {
     const id = s.panes[s.activePane];
@@ -52,13 +53,14 @@ export function PcrDialog() {
     <PcrDialogForm
       key={activeId ?? "none"}
       docs={docs}
+      ids={ids}
       startAt={activeIndex}
       close={() => openPcrDialog(false)}
     />
   );
 }
 
-function PcrDialogForm({ docs, startAt, close }: { docs: OpenedFile[]; startAt: number; close: () => void }) {
+function PcrDialogForm({ docs, ids, startAt, close }: { docs: OpenedFile[]; ids: number[]; startAt: number; close: () => void }) {
   const choices = useMemo(() => primerChoices(docs), [docs]);
   const [templateIndex, setTemplateIndex] = useState(startAt);
   const template = docs[templateIndex]?.record ?? null;
@@ -113,12 +115,26 @@ function PcrDialogForm({ docs, startAt, close }: { docs: OpenedFile[]; startAt: 
     e.preventDefault();
     if (!product) return;
     close();
-    await openInNewWindow({
-      path: "",
-      fileName: `${product.record.name}.gb`,
-      record: product.record,
-      recordCount: 1,
-    });
+    const file = { path: "", fileName: `${product.record.name}.gb`, record: product.record, recordCount: 1 };
+    // In a workspace the product stays here, ready for the next step; a plain
+    // sequence window has nowhere to keep it, so it opens on its own.
+    if (windowKind === "workspace") {
+      const { addDocument, showNotice, recordManual } = useWorkspace.getState();
+      const made = addDocument(file, "generated");
+      showNotice(`${product.record.name} added to the workspace`);
+      // The Manual workflow keeps a record of what was run by hand.
+      if (ids[templateIndex] !== undefined) {
+        recordManual({
+          kind: "pcr",
+          inputs: [ids[templateIndex]],
+          output: made,
+          forward: forward!.name,
+          reverse: reverse!.name,
+        });
+      }
+    } else {
+      await openInNewWindow(file);
+    }
     if (appSettings().saveSteps) await saveStep(pcrStep(template!, forward!, reverse!, product));
   };
 

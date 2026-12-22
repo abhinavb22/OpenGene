@@ -23,7 +23,9 @@ import {
 } from "./lib/sgd";
 import { appSettings, useAppSettings } from "./appSettings";
 import { mergeReads } from "./lib/reads";
-import { WORKSPACE_FORMAT, buildWorkspaceFile, parseWorkspaceFile, remapWorkflow } from "./lib/workspaceFile";
+import { WORKSPACE_EXTENSION, WORKSPACE_FORMAT, buildWorkspaceFile, parseWorkspaceFile, primerKey, primerLibrary, remapWorkflow } from "./lib/workspaceFile";
+import { primersTsv } from "./lib/primerExport";
+import { loadRepository, repositoryEntry } from "./lib/primerRepository";
 import { runOrder, type Catalogue, type Protocol, type ProtocolRun } from "./lib/protocol";
 import { useWorkspace } from "./store";
 import type { DocStore } from "./store";
@@ -49,6 +51,11 @@ export const TRACE_EXTENSIONS = ["ab1"];
 
 /** Open a file into the workspace and show it. Returns false if it could not be read. */
 export async function openPath(path: string, { quiet = false } = {}): Promise<boolean> {
+  // Dropped, double-clicked or chosen: a workspace file is not a sequence.
+  if (path.toLowerCase().endsWith(`.${WORKSPACE_EXTENSION}`)) {
+    await openWorkspacePath(path);
+    return true;
+  }
   try {
     const file = await invoke<OpenedFile>("open_sequence_file", { path });
     useWorkspace.getState().addDocument(file);
@@ -276,7 +283,7 @@ function loadProtocolText(path: string, text: string): void {
 /** The file this window's workspace was opened from or last saved to. */
 let workspaceFilePath: string | null = null;
 
-/** Saves everything in this workspace (sequences, primers, workflows) as one JSON file. */
+/** Saves everything in this workspace (sequences, primers, workflows) as one .ogspace file. */
 export async function saveWorkspace(saveAs = false): Promise<void> {
   const ws = useWorkspace.getState();
   if (!inDesktopApp) {
@@ -284,13 +291,17 @@ export async function saveWorkspace(saveAs = false): Promise<void> {
     return;
   }
   const name = ws.windowName ?? defaultWorkspaceName;
-  // Save writes straight to the file this workspace came from or was last saved to.
+  // Save writes straight to the file this workspace came from or was last saved
+  // to. One opened from an older .json asks once, to become an .ogspace beside it.
+  const legacy = workspaceFilePath !== null && /\.json$/i.test(workspaceFilePath);
   const path =
-    (!saveAs && workspaceFilePath) ||
+    (!saveAs && !legacy && workspaceFilePath) ||
     (await save({
       title: "Save workspace",
-      defaultPath: `${name.replace(/[\\/:*?"<>|]+/g, "_")}.json`,
-      filters: [{ name: "OpenGene workspace", extensions: ["json"] }],
+      defaultPath: legacy
+        ? workspaceFilePath!.replace(/\.json$/i, `.${WORKSPACE_EXTENSION}`)
+        : `${name.replace(/[\\/:*?"<>|]+/g, "_")}.${WORKSPACE_EXTENSION}`,
+      filters: [{ name: "OpenGene workspace", extensions: [WORKSPACE_EXTENSION] }],
     }));
   if (!path) return;
   try {
@@ -301,10 +312,72 @@ export async function saveWorkspace(saveAs = false): Promise<void> {
         return { id: d.id, fileName: s.doc.fileName, edited: s.edited, record: s.doc.record, role: d.role };
       }),
       workflows: ws.workflows,
+      primerGroups: { groups: ws.primerGroups, of: ws.primerGroupOf },
     });
     const fileName = await invoke<string>("save_text_file", { path, text: JSON.stringify(file, null, 2) });
     workspaceFilePath = path;
     ws.showNotice(`Saved workspace ${fileName}`);
+  } catch (err) {
+    ws.setError(String(err));
+  }
+}
+
+/** Saves every primer of the workspace as a tab-separated table (workspace_name_primers.tsv by default). */
+export async function exportPrimersTsv(): Promise<void> {
+  const ws = useWorkspace.getState();
+  if (!inDesktopApp) {
+    ws.showNotice("Exporting primers needs the desktop app.");
+    return;
+  }
+  const primers = primerLibrary(ws.docs.map((d) => ({ record: d.store.getState().doc.record })));
+  if (!primers.length) {
+    ws.showNotice("There are no primers to export.");
+    return;
+  }
+  const name = (ws.windowName ?? defaultWorkspaceName).replace(/[\\/:*?"<>|]+/g, "_");
+  const path = await save({
+    title: "Export primers",
+    defaultPath: `${name}_primers.tsv`,
+    filters: [{ name: "Tab-separated values", extensions: ["tsv"] }],
+  });
+  if (!path) return;
+  try {
+    const repo = loadRepository();
+    const text = primersTsv(
+      primers,
+      (p) => ws.primerGroupOf[primerKey(p)] ?? null,
+      (p) => repositoryEntry(repo, p) ?? null,
+    );
+    const fileName = await invoke<string>("save_text_file", { path, text });
+    ws.showNotice(`Exported ${primers.length} ${primers.length === 1 ? "primer" : "primers"} to ${fileName}`);
+  } catch (err) {
+    ws.setError(String(err));
+  }
+}
+
+/** Saves the whole central repository as a tab-separated table. */
+export async function exportRepositoryTsv(): Promise<void> {
+  const ws = useWorkspace.getState();
+  if (!inDesktopApp) {
+    ws.showNotice("Exporting primers needs the desktop app.");
+    return;
+  }
+  const repo = loadRepository();
+  if (!repo.length) {
+    ws.showNotice("The repository is empty.");
+    return;
+  }
+  const path = await save({
+    title: "Export primer repository",
+    defaultPath: "opengene_primer_repository.tsv",
+    filters: [{ name: "Tab-separated values", extensions: ["tsv"] }],
+  });
+  if (!path) return;
+  try {
+    const rows = repo.map((e) => ({ ...e, on: [e.target] }));
+    const text = primersTsv(rows, null, (p) => repositoryEntry(repo, p) ?? null);
+    const fileName = await invoke<string>("save_text_file", { path, text });
+    ws.showNotice(`Exported ${repo.length} ${repo.length === 1 ? "primer" : "primers"} to ${fileName}`);
   } catch (err) {
     ws.setError(String(err));
   }
@@ -323,7 +396,8 @@ export async function openWorkspace(): Promise<void> {
   const path = (await open({
     title: "Open workspace",
     multiple: false,
-    filters: [{ name: "OpenGene workspace", extensions: ["json"] }],
+    // Workspaces were .json before they had an extension of their own.
+    filters: [{ name: "OpenGene workspace", extensions: [WORKSPACE_EXTENSION, "json"] }],
   })) as string | null;
   if (path) await openWorkspacePath(path);
 }
@@ -336,13 +410,14 @@ function windowIsEmpty(): boolean {
 
 /**
  * A workspace file goes into this window only when it is an empty workspace
- * window; otherwise it gets a workspace window of its own, as a new native
- * tab of this one on macOS.
+ * window; otherwise it gets a workspace window of its own. On macOS that is a
+ * native tab beside another workspace, but never a tab of a sequence window.
  */
 async function openWorkspacePath(path: string): Promise<void> {
   if (windowKind === "workspace" && windowIsEmpty()) return loadWorkspacePath(path);
   try {
-    await invoke("new_window", { kind: "workspace", paths: [], docs: [], name: null, workspace: path, asTab: true });
+    const asTab = windowKind === "workspace";
+    await invoke("new_window", { kind: "workspace", paths: [], docs: [], name: null, workspace: path, asTab });
   } catch (err) {
     useWorkspace.getState().setError(String(err));
   }
@@ -386,10 +461,11 @@ async function loadWorkspacePath(path: string): Promise<void> {
       const now = useWorkspace.getState();
       if (now.workflows.some((x) => x.name === m.name && JSON.stringify(x.protocol) === JSON.stringify(m.protocol))) continue;
       newFlows++;
-      const id = now.newWorkflow(m.name);
+      const id = now.newWorkflow(m.name, m.manual);
       now.setProtocol(m.protocol);
       if (m.outputs) now.setWorkflowOutputs(id, m.outputs);
     }
+    if (file.primerGroups) useWorkspace.getState().loadPrimerGroups(file.primerGroups.groups, file.primerGroups.of);
     openedWorkspaces.add(path);
     const after = useWorkspace.getState();
     after.setWorkspaceView("panes");
@@ -558,7 +634,7 @@ async function choosePaths(): Promise<string[]> {
     filters: isMac
       ? undefined
       : [
-          { name: "Sequences, workflows and workspaces", extensions: [...SEQUENCE_EXTENSIONS, "json"] },
+          { name: "Sequences, workflows and workspaces", extensions: [...SEQUENCE_EXTENSIONS, WORKSPACE_EXTENSION, "json"] },
           { name: "Sequence files", extensions: SEQUENCE_EXTENSIONS },
           { name: "All files", extensions: ["*"] },
         ],

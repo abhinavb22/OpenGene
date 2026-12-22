@@ -14,7 +14,7 @@ export function Toolbar() {
           className="button icon-button"
           aria-label="Open"
           onClick={() => void chooseAndOpen()}
-          title="Open sequences, a workflow (.json) or a saved workspace (.json)"
+          title="Open sequences, a workflow (.json) or a saved workspace (.ogspace)"
         >
           <FileIcon>
             <path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />
@@ -25,7 +25,7 @@ export function Toolbar() {
             className="button icon-button"
             aria-label="Save"
             onClick={() => void saveWorkspace()}
-            title="Save every sequence, primer and workflow as one .json"
+            title="Save every sequence, primer and workflow as one .ogspace file"
           >
             <FileIcon>
               <path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />
@@ -126,13 +126,15 @@ function WorkspaceActions() {
   );
 }
 
-/** Shows the workflows (all of them, as tabs), or goes back to the panes; starts the first one if none exist. */
+/** Turns workflow mode on or off: on, the right pane lists the workflows; off, the sequences. */
 export function toggleWorkflows() {
-  const { workspaceView, workflows, activeWorkflow, setWorkspaceView, openWorkflow, newWorkflow } = useWorkspace.getState();
-  if (workspaceView === "flow") setWorkspaceView("panes");
-  else if (activeWorkflow !== null) openWorkflow(activeWorkflow);
-  else if (workflows.length) openWorkflow(workflows[workflows.length - 1].id);
-  else newWorkflow();
+  const { workspaceView, workflows, activeWorkflow, setWorkspaceView, openWorkflow } = useWorkspace.getState();
+  if (workspaceView === "flow") return setWorkspaceView("panes");
+  // The list is where workflows are picked and made, so it is unfolded.
+  useWorkspace.setState({ sidebarOpen: true });
+  const id = activeWorkflow ?? workflows[workflows.length - 1]?.id;
+  if (id !== undefined) openWorkflow(id);
+  else setWorkspaceView("flow");
 }
 
 function WorkflowMenu() {
@@ -141,7 +143,7 @@ function WorkflowMenu() {
     <button
       className="button icon-button"
       aria-label="Workflow"
-      title="Workflows: show them all as tabs"
+      title={shown ? "Back to sequences (⌘⇧E)" : "Workflows (⌘⇧E)"}
       aria-pressed={shown}
       onClick={toggleWorkflows}
     >

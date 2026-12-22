@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useStore } from "zustand";
-import { chooseAndAdd, confirmDiscard, defaultWorkspaceName, renameWorkspace } from "../api";
-import { useWorkspace, type WorkspaceDoc } from "../store";
+import { chooseAndAdd, confirmDiscard, defaultWorkspaceName, loadProtocol, renameWorkspace } from "../api";
+import { useWorkspace, type Workflow, type WorkspaceDoc } from "../store";
 import { InfoButton } from "./InfoDialog";
 import { EditableName } from "./EditableName";
 import { primerLibrary } from "../lib/workspaceFile";
 import { formatBp, visibleFeatures } from "../lib/seq";
 
 /**
- * The workspace on the right: the workflows being designed, every open
- * sequence, and a tab to fold it away. Click a sequence to show it in the
- * active pane; drag it onto any pane to put it there.
+ * The workspace on the right, and a tab to fold it away. It lists the open
+ * sequences, or in workflow mode the workflows instead. Click a sequence to
+ * show it in the active pane; drag it onto any pane to put it there.
  */
 export function WorkspacePanel() {
   const open = useWorkspace((s) => s.sidebarOpen);
-  const count = useWorkspace((s) => s.docs.length);
+  const flowMode = useWorkspace((s) => s.workspaceView === "flow");
+  const count = useWorkspace((s) => (s.workspaceView === "flow" ? s.workflows.length : s.docs.length));
   const { toggleSidebar } = useWorkspace.getState();
 
   return (
@@ -25,7 +26,7 @@ export function WorkspacePanel() {
         aria-expanded={open}
         title={open ? "Hide the workspace list" : "Show the workspace list"}
       >
-        <span>Workspace</span>
+        <span>{flowMode ? "Workflows" : "Workspace"}</span>
         <span className="workspace-tab-count">{count}</span>
       </button>
       {open && <PanelBody />}
@@ -34,11 +35,90 @@ export function WorkspacePanel() {
 }
 
 function PanelBody() {
-  const docs = useWorkspace((s) => s.docs);
+  const flowMode = useWorkspace((s) => s.workspaceView === "flow");
   const name = useWorkspace((s) => s.windowName) ?? defaultWorkspaceName;
   return (
     <div className="workspace-body">
       <EditableName className="workspace-name-row" name={name} onRename={renameWorkspace} />
+      {flowMode ? <WorkflowList /> : <SequenceList />}
+    </div>
+  );
+}
+
+/** Workflow mode: every workflow in the workspace, and the ways to add one. */
+function WorkflowList() {
+  const workflows = useWorkspace((s) => s.workflows);
+  return (
+    <>
+      <div className="workspace-section grow">
+        <span className="workspace-heading">
+          Workflows <span className="muted">({workflows.length})</span>
+        </span>
+        <ul className="workspace-list" aria-label="Workflows in this workspace">
+          {workflows.map((w) => (
+            <WorkflowItem key={w.id} workflow={w} />
+          ))}
+        </ul>
+        <p className="workspace-hint">
+          {workflows.length
+            ? "Click to show. Double-click a name to rename it."
+            : "No workflows yet. Anything run from the toolbar is recorded in Manual."}
+        </p>
+      </div>
+      <button className="button workspace-new" onClick={() => useWorkspace.getState().newWorkflow()}>
+        + New workflow
+      </button>
+      <button className="button workspace-add" onClick={() => void loadProtocol()}>
+        Open workflow…
+      </button>
+    </>
+  );
+}
+
+function WorkflowItem({ workflow }: { workflow: Workflow }) {
+  const isActive = useWorkspace((s) => s.activeWorkflow === workflow.id);
+  const { openWorkflow, renameWorkflow, removeWorkflow } = useWorkspace.getState();
+  const steps = workflow.protocol.steps.length;
+  return (
+    <li
+      className={`workspace-item workflow-item${workflow.manual ? " manual" : ""}${isActive ? " active" : ""}`}
+      onClick={() => openWorkflow(workflow.id)}
+      title={workflow.manual ? "Every PCR, digest and ligation run by hand, as it ran" : undefined}
+    >
+      <WorkflowIcon />
+      <div className="workspace-item-text">
+        <div className="workspace-item-name">
+          {/* The Manual record is not renamed: its name says what it is. */}
+          {workflow.manual ? (
+            workflow.name
+          ) : (
+            <EditableName name={workflow.name} onRename={(name) => renameWorkflow(workflow.id, name)} />
+          )}
+        </div>
+        <div className="workspace-item-meta">
+          {steps} {steps === 1 ? "step" : "steps"}
+          {workflow.manual && " · recorded"}
+        </div>
+      </div>
+      <button
+        className="workspace-remove"
+        onClick={(e) => {
+          e.stopPropagation();
+          removeWorkflow(workflow.id);
+        }}
+        aria-label={`Remove ${workflow.name} from the workspace`}
+        title="Remove from workspace"
+      >
+        ×
+      </button>
+    </li>
+  );
+}
+
+function SequenceList() {
+  const docs = useWorkspace((s) => s.docs);
+  return (
+    <>
       <div className="workspace-section grow">
         <span className="workspace-heading">
           Sequences <span className="muted">({docs.length})</span>
@@ -55,15 +135,16 @@ function PanelBody() {
       <button className="button workspace-add" onClick={() => void chooseAndAdd()}>
         + Add sequences…
       </button>
-    </div>
+    </>
   );
 }
 
 function SequenceItem({ entry }: { entry: WorkspaceDoc }) {
   const doc = useStore(entry.store, (s) => s.doc);
   const edited = useStore(entry.store, (s) => s.edited);
-  const pane = useWorkspace((s) => s.panes.slice(0, s.paneCount).indexOf(entry.id));
-  const isActive = useWorkspace((s) => s.panes[s.activePane] === entry.id);
+  // Nothing is marked while the primers are up: the panes are not on screen then.
+  const pane = useWorkspace((s) => (s.workspaceView === "panes" ? s.panes.slice(0, s.paneCount).indexOf(entry.id) : -1));
+  const isActive = useWorkspace((s) => s.workspaceView === "panes" && s.panes[s.activePane] === entry.id);
   const several = useWorkspace((s) => s.paneCount > 1);
   const { showInPane, removeDocument } = useWorkspace.getState();
   const { record } = doc;
@@ -165,6 +246,17 @@ function RoleKey() {
         </span>
       ))}
     </div>
+  );
+}
+
+function WorkflowIcon() {
+  return (
+    <svg className="topology-icon" width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+      <path d="M9 6 V9 M4.5 12 V9 H13.5 V12" fill="none" />
+      <rect x="6" y="2" width="6" height="4" rx="1" />
+      <rect x="1.5" y="12" width="6" height="4" rx="1" />
+      <rect x="10.5" y="12" width="6" height="4" rx="1" />
+    </svg>
   );
 }
 

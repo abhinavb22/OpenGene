@@ -89,7 +89,9 @@ function runCommand(id: string) {
       if (!inDesktopApp) window.open(`${location.pathname}#features`, "opengene-features", "width=720,height=520");
       break;
     case "show-primers":
-      if (!inDesktopApp) window.open(`${location.pathname}#primers`, "opengene-primers", "width=720,height=520");
+      // A workspace lists the primers of all its sequences, not just the one in front.
+      if (windowKind === "workspace") useWorkspace.getState().openPrimers(null);
+      else if (!inDesktopApp) window.open(`${location.pathname}#primers`, "opengene-primers", "width=720,height=520");
       break;
     case "simulate-pcr":
       useWorkspace.getState().openPcrDialog(true);
@@ -166,7 +168,6 @@ export default function App() {
   const hasDocs = useWorkspace((s) => s.docs.length > 0);
   const error = useWorkspace((s) => s.error);
   const workspaceView = useWorkspace((s) => s.workspaceView);
-  const hasWorkflow = useWorkspace((s) => s.activeWorkflow !== null);
   const activeStore = useActiveDocStore();
 
   useEffect(() => {
@@ -361,7 +362,7 @@ export default function App() {
       )}
       {windowKind === "workspace" ? (
         <main className="workspace">
-          {workspaceView === "flow" && hasWorkflow ? <ProtocolView /> : workspaceView === "primers" ? <PrimerBoxes /> : <Panes />}
+          {workspaceView === "flow" ? <ProtocolView /> : workspaceView === "primers" ? <PrimerBoxes /> : <Panes />}
           <WorkspacePanel />
         </main>
       ) : hasDocs ? (

@@ -58,7 +58,7 @@ function openWorkspace() {
 const addSequence = () => fireEvent.click(screen.getByRole("button", { name: "Add a sequence" }));
 /** Adds a step from the + on the right of a card, so it takes what that made. */
 const addAfter = (n: number, label: string) => {
-  fireEvent.click(within(node(n)).getByRole("button", { name: /^Add a step after/ }));
+  fireEvent.click(within(node(n)).getByRole("button", { name: /^Add a step that takes/ }));
   fireEvent.click(screen.getByRole("menuitem", { name: label }));
 };
 const cards = () => [...document.querySelectorAll<HTMLElement>(".protocol-card")];
@@ -71,6 +71,13 @@ const chooseSequence = (on: HTMLElement) => {
   const select = within(on).getByRole("combobox") as HTMLSelectElement;
   const option = [...select.options].find((o) => o.textContent?.startsWith("pTest"))!;
   fireEvent.change(select, { target: { value: option.value } });
+};
+
+/** Types an enzyme into a digest card's search box and takes it with Enter. */
+const addEnzyme = (on: HTMLElement, name: string) => {
+  const box = within(on).getByLabelText("Search enzymes");
+  fireEvent.change(box, { target: { value: name } });
+  fireEvent.keyDown(box, { key: "Enter" });
 };
 
 beforeAll(() => {
@@ -102,7 +109,7 @@ describe("building a design", () => {
     openWorkspace();
     render(<ProtocolView />);
     addSequence();
-    fireEvent.click(within(node(0)).getByRole("button", { name: /^Add a step after/ }));
+    fireEvent.click(within(node(0)).getByRole("button", { name: /^Add a step that takes/ }));
     // A sequence is not among them: one cannot be added to another.
     expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["PCR", "Digest", "Ligate"]);
   });
@@ -128,12 +135,14 @@ describe("building a design", () => {
     chooseSequence(card(0));
     addAfter(0, "PCR");
     // The PCR card says what feeds it, and asks for its primers.
-    expect(within(card(1)).getByText("Sequence: pTest")).toBeTruthy();
+    expect(within(card(1)).getByText("Input Sequence: pTest")).toBeTruthy();
     expect(within(card(1)).getByText("Choose a forward and a reverse primer.")).toBeTruthy();
     fireEvent.change(within(card(1)).getByLabelText(/Forward/), { target: { value: "fwd" } });
     fireEvent.change(within(card(1)).getByLabelText(/Reverse/), { target: { value: "rev" } });
     expect(within(card(1)).getByText("272 bp from pTest")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("PCR_pTest (272 bp)");
+    expect(within(card(1)).getByRole("button", { name: "Open PCR_pTest" })).toBeTruthy();
+    // The bar only speaks up when something cannot run.
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("numbers a digest's fragments by size, biggest first", () => {
@@ -143,9 +152,8 @@ describe("building a design", () => {
     chooseSequence(card(0));
     addAfter(0, "Digest");
     expect(within(card(1)).getByText("Choose at least one enzyme.")).toBeTruthy();
-    const picker = within(card(1)).getByLabelText("Add an enzyme");
-    fireEvent.change(picker, { target: { value: "EcoRI" } });
-    fireEvent.change(within(card(1)).getByLabelText("Add an enzyme"), { target: { value: "BamHI" } });
+    addEnzyme(card(1), "EcoRI");
+    addEnzyme(card(1), "BamHI");
     expect(within(card(1)).getByText("fragment 1 of 2 · 406 bp")).toBeTruthy();
     // The fragments are offered biggest first, whatever order they are cut in.
     const fragment = within(card(1)).getByLabelText(/Fragment/);
@@ -165,8 +173,8 @@ describe("building a design", () => {
     const cut = (pick: string) => {
       addAfter(0, "Digest");
       const made = cards()[cards().length - 1];
-      fireEvent.change(within(made).getByLabelText("Add an enzyme"), { target: { value: "EcoRI" } });
-      fireEvent.change(within(made).getByLabelText("Add an enzyme"), { target: { value: "BamHI" } });
+      addEnzyme(made, "EcoRI");
+      addEnzyme(made, "BamHI");
       fireEvent.change(within(made).getByLabelText(/Fragment/), { target: { value: pick } });
     };
     cut("1");
@@ -192,7 +200,7 @@ describe("what the chart says about a design that cannot work", () => {
     addSequence();
     chooseSequence(card(0));
     addAfter(0, "Digest");
-    fireEvent.change(within(card(1)).getByLabelText("Add an enzyme"), { target: { value: "EcoRI" } });
+    addEnzyme(card(1), "EcoRI");
     expect(within(card(1)).getByText(/cuts pTest only once/)).toBeTruthy();
     expect(card(1).className).toContain("bad");
     expect(screen.getByRole("status").textContent).toBe("1 step cannot run.");
@@ -204,7 +212,7 @@ describe("what the chart says about a design that cannot work", () => {
     addSequence();
     addAfter(0, "Digest"); // nothing chosen on the sequence, so both are stuck
     expect(within(card(0)).getByText("Choose a sequence.")).toBeTruthy();
-    expect(within(card(1)).getByText("waiting on sequence")).toBeTruthy();
+    expect(within(card(1)).getByText("waiting on input sequence")).toBeTruthy();
     expect(card(1).className).toContain("waiting");
     expect(screen.getByRole("status").textContent).toBe("1 step cannot run, and 1 waiting on it.");
   });
@@ -216,7 +224,7 @@ describe("what the chart says about a design that cannot work", () => {
     chooseSequence(card(0));
     addAfter(0, "PCR");
     expect(cards()).toHaveLength(2);
-    fireEvent.click(within(card(0)).getByRole("button", { name: "Remove Sequence step" }));
+    fireEvent.click(within(card(0)).getByRole("button", { name: "Remove Input Sequence step" }));
     expect(cards()).toHaveLength(1);
     expect(within(card(0)).getByText("Nothing feeds this step.")).toBeTruthy();
   });

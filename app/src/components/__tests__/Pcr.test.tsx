@@ -41,10 +41,10 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-/** What the Tauri side was asked to open. */
+/** The product the PCR made, which a workspace keeps in its own list. */
 function openedDoc(): OpenedFile {
-  const call = calls.find((c) => c.cmd === "new_window")!;
-  return (call.args.docs as OpenedFile[])[0];
+  const docs = useWorkspace.getState().docs;
+  return docs[docs.length - 1].store.getState().doc;
 }
 
 describe("simulating a PCR", () => {
@@ -60,12 +60,13 @@ describe("simulating a PCR", () => {
     expect(screen.getByText("Added by primers").parentElement!.textContent).toContain("24 nt");
   });
 
-  it("opens the fragment in a window of its own", async () => {
+  it("keeps the fragment in the workspace", async () => {
     open(record);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Run PCR" })));
 
-    const call = calls.find((c) => c.cmd === "new_window")!;
-    expect(call.args.kind).toBe("sequence");
+    // It stays here, ready for the next step, rather than opening on its own.
+    expect(calls.some((c) => c.cmd === "new_window")).toBe(false);
+    expect(useWorkspace.getState().docs).toHaveLength(2);
     const doc = openedDoc();
     expect(doc.path).toBe(""); // nothing to save back to yet
     expect(doc.record.topology).toBe("linear");

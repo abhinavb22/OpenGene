@@ -7,6 +7,7 @@ import { StepToggle } from "./StepToggle";
 import { useWorkspace } from "../store";
 import { formatBp } from "../lib/seq";
 import { cutsOf, digest, digestProblem, endDetail, endText, enzymeChoices, type Fragment } from "../lib/digest";
+import { bySize } from "../lib/protocol";
 import type { EnzymeGroup } from "../lib/enzymes";
 import type { OpenedFile } from "../types";
 
@@ -20,16 +21,17 @@ export function DigestDialog() {
   const open = useWorkspace((s) => s.digestDialog);
   const openDigestDialog = useWorkspace((s) => s.openDigestDialog);
   const docs = useWorkspace(useShallow((s) => s.docs.map((d) => d.store.getState().doc)));
+  const ids = useWorkspace(useShallow((s) => s.docs.map((d) => d.id)));
   const activeId = useWorkspace((s) => s.panes[s.activePane]);
   const activeIndex = useWorkspace((s) => {
     const id = s.panes[s.activePane];
     return Math.max(0, s.docs.findIndex((d) => d.id === id));
   });
   if (!open) return null;
-  return <DigestForm key={activeId ?? "none"} docs={docs} startAt={activeIndex} close={() => openDigestDialog(false)} />;
+  return <DigestForm key={activeId ?? "none"} docs={docs} ids={ids} startAt={activeIndex} close={() => openDigestDialog(false)} />;
 }
 
-function DigestForm({ docs, startAt, close }: { docs: OpenedFile[]; startAt: number; close: () => void }) {
+function DigestForm({ docs, ids, startAt, close }: { docs: OpenedFile[]; ids: number[]; startAt: number; close: () => void }) {
   const [sourceIndex, setSourceIndex] = useState(startAt);
   const source = docs[sourceIndex]?.record ?? null;
   const [chosen, setChosen] = useState<string[]>([]);
@@ -82,14 +84,29 @@ function DigestForm({ docs, startAt, close }: { docs: OpenedFile[]; startAt: num
     const wanted = picked.map((i) => fragments[i]).filter(Boolean);
     if (!wanted.length) return;
     close();
-    const { addDocument, showNotice } = useWorkspace.getState();
+    const { addDocument, showNotice, recordManual } = useWorkspace.getState();
+    const made: number[] = [];
     for (const fragment of wanted) {
       const file = { path: "", fileName: `${fragment.record.name}.gb`, record: fragment.record, recordCount: 1 };
-      if (windowKind === "workspace") addDocument(file, "generated");
+      if (windowKind === "workspace") made.push(addDocument(file, "generated"));
       else await openInNewWindow(file);
     }
     if (windowKind === "workspace") {
       showNotice(`${wanted.length} fragment${wanted.length === 1 ? "" : "s"} added to the workspace`);
+      // One step a fragment kept, each numbered as a workflow numbers them: biggest first.
+      const order = bySize(fragments);
+      const names = enzymes.map((e) => e.names[0]);
+      if (ids[sourceIndex] !== undefined) {
+        wanted.forEach((fragment, i) =>
+          recordManual({
+            kind: "digest",
+            inputs: [ids[sourceIndex]],
+            output: made[i],
+            enzymes: names,
+            pick: order.indexOf(fragment) + 1,
+          }),
+        );
+      }
     }
     if (appSettings().saveSteps) {
       await saveStep(digestStep(source!, enzymes.map((e) => e.names[0]), wanted, fragments));

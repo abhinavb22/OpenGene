@@ -218,11 +218,17 @@ fn create_window(app: &AppHandle, kind: &str, init: WindowInit) -> tauri::Result
         (format!("{SEQUENCE_PREFIX}{n}"), "OpenGene".to_string(), 1180.0, 800.0)
     };
     windows.inits.lock().unwrap().insert(label.clone(), init);
-    WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
         .title(title)
         .inner_size(width, height)
-        .min_inner_size(820.0, 520.0)
-        .build()?;
+        .min_inner_size(820.0, 520.0);
+    // macOS only groups windows with the same identifier into tabs, so
+    // sequence and workspace windows never share a tab bar. "main" gets its
+    // identifier in tauri.conf.json.
+    #[cfg(target_os = "macos")]
+    let builder =
+        builder.tabbing_identifier(if kind == "workspace" { "opengene-workspace" } else { "opengene-sequence" });
+    builder.build()?;
     Ok(label)
 }
 
@@ -311,7 +317,12 @@ fn queue_files(app: &AppHandle, paths: Vec<String>) {
         let _ = app.emit_to("main", "files-pending", ());
     } else {
         for path in paths {
-            let _ = create_window(app, "sequence", WindowInit { paths: vec![path], docs: vec![], ..WindowInit::default() });
+            let is_workspace = Path::new(&path).extension().is_some_and(|e| e.eq_ignore_ascii_case("ogspace"));
+            let _ = if is_workspace {
+                create_window(app, "workspace", WindowInit { workspace: Some(path), ..WindowInit::default() })
+            } else {
+                create_window(app, "sequence", WindowInit { paths: vec![path], docs: vec![], ..WindowInit::default() })
+            };
         }
     }
 }
@@ -562,7 +573,11 @@ pub fn run() {
             let id = event.id().as_ref();
             let result = match id {
                 "show-features" => show_features_window(app),
-                "show-primers" => show_side_window(app, PRIMERS_WINDOW, "Primers", (720.0, 520.0)),
+                // A workspace shows the primers of every sequence in it, in its own window.
+                "show-primers" => match command_target(app).filter(|w| w.label().starts_with(WORKSPACE_PREFIX)) {
+                    Some(window) => app.emit_to(window.label(), "menu", id),
+                    None => show_side_window(app, PRIMERS_WINDOW, "Primers", (720.0, 520.0)),
+                },
                 "settings" => show_side_window(app, SETTINGS_WINDOW, "Settings", (560.0, 420.0)),
                 "new-workspace" => create_window(app, "workspace", WindowInit::default()).map(|_| ()),
                 // In a side window (features, primers, settings) Undo is the text field's own.

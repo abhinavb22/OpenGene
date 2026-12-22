@@ -16,6 +16,7 @@ import {
 import type { NebPair } from "../lib/nebTm";
 import { useNebTm } from "../lib/useNebTm";
 import { TmSettingsFields, useTmOptions } from "./TmSettings";
+import { recordPrimer } from "../lib/primerRepository";
 import type { OpenedFile, Primer, Strand } from "../types";
 
 /**
@@ -194,6 +195,8 @@ function PrimerDialogForm({ dialog, doc }: { dialog: NonNullable<PrimerDialogSta
     };
     if (dialog.mode === "edit") updatePrimer(dialog.index, primer);
     else addPrimer(primer);
+    // Every primer made here also goes to the app's central repository.
+    recordPrimer(primer, record.name);
   };
 
   return (

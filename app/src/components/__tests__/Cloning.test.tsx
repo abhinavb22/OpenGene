@@ -149,7 +149,7 @@ describe("the Ligate dialog", () => {
     expect(container.querySelectorAll(".ligate-part")).toHaveLength(0);
   });
 
-  it("puts the plasmid back together and opens it", async () => {
+  it("puts the plasmid back together and keeps it", async () => {
     const { container } = showLigate(fragments);
     const select = screen.getByLabelText("Sequence to add") as HTMLSelectElement;
     fireEvent.click(screen.getByRole("button", { name: "Add fragment" }));
@@ -164,11 +164,14 @@ describe("the Ligate dialog", () => {
     await act(async () => {
       fireEvent.submit(screen.getByRole("button", { name: "Ligate" }).closest("form")!);
     });
-    expect(opened).toHaveLength(1);
-    expect(opened[0].record.topology).toBe("circular");
-    expect(opened[0].record.sequence).toHaveLength(plasmid.sequence.length);
+    // The product joins the workspace rather than going off to a window of its own.
+    expect(opened).toHaveLength(0);
+    const docs = useWorkspace.getState().docs;
+    const made = docs[docs.length - 1].store.getState().doc.record;
+    expect(made.topology).toBe("circular");
+    expect(made.sequence).toHaveLength(plasmid.sequence.length);
     // The insert the enzymes cut around is whole and in one piece.
-    expect(opened[0].record.features.filter((f) => f.label === "insert")).toHaveLength(1);
+    expect(made.features.filter((f) => f.label === "insert")).toHaveLength(1);
   });
 
   it("refuses ends that do not match", () => {

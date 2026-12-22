@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import sample from "../../../dev-fixtures/sample_1.json";
 import { Panes } from "../Panes";
+import { toggleWorkflows } from "../Toolbar";
 import { WorkspacePanel } from "../WorkspacePanel";
 import { docStoreById, useWorkspace } from "../../store";
 import type { OpenedFile, SeqRecord } from "../../types";
@@ -120,16 +121,17 @@ describe("workspace on screen", () => {
     expect(screen.getByRole("list", { name: "Sequences in this workspace" })).toBeTruthy();
   });
 
-  it("shows a new workflow at once, and a click on a sequence comes back to the panes", () => {
+  it("lists workflows in workflow mode and sequences otherwise", () => {
     useWorkspace.setState({ workflows: [], activeWorkflow: null, workspaceView: "panes" });
     ws().addDocument(file("Alpha"));
     for (const d of ws().docs) d.store.setState({ view: "sequence" });
     render(<WorkspacePanel />);
 
-    // Workflows are made from the + beside the workflow tabs.
-    act(() => {
-      ws().newWorkflow("");
-    });
+    // Turning the mode on makes nothing; the list offers a new one.
+    act(() => toggleWorkflows());
+    expect(ws().workflows).toEqual([]);
+    expect(screen.queryByRole("list", { name: "Sequences in this workspace" })).toBeNull();
+    fireEvent.click(screen.getByText("+ New workflow"));
     expect(ws().workflows.map((w) => w.name)).toEqual(["Workflow 1"]);
     // A new workflow is shown at once.
     expect(ws().workspaceView).toBe("flow");
@@ -139,16 +141,25 @@ describe("workspace on screen", () => {
     });
     expect(ws().workflows.map((w) => w.name)).toEqual(["Workflow 1", "pRS416 build"]);
 
-    // Clicking a sequence comes back to the panes.
-    const sequences = screen.getByRole("list", { name: "Sequences in this workspace" });
-    const alpha = within(sequences).getAllByRole("listitem")[0];
-    fireEvent.pointerDown(alpha, { button: 0, clientX: 5, clientY: 5 });
-    fireEvent.pointerUp(alpha, { clientX: 5, clientY: 5 });
-    expect(ws().workspaceView).toBe("panes");
+    // Clicking one shows it.
+    const list = screen.getByRole("list", { name: "Workflows in this workspace" });
+    fireEvent.click(within(list).getByText("Workflow 1"));
+    expect(ws().activeWorkflow).toBe(ws().workflows[0].id);
 
-    // Closing a workflow drops it.
-    act(() => ws().removeWorkflow(ws().workflows[0].id));
+    // Turning the mode off brings the sequences back.
+    act(() => toggleWorkflows());
+    expect(ws().workspaceView).toBe("panes");
+    expect(screen.getByRole("list", { name: "Sequences in this workspace" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Workflows in this workspace" })).toBeNull();
+
+    // Removing them, down to the last, stays in workflow mode.
+    act(() => toggleWorkflows());
+    fireEvent.click(screen.getByLabelText("Remove Workflow 1 from the workspace"));
     expect(ws().workflows.map((w) => w.name)).toEqual(["pRS416 build"]);
+    fireEvent.click(screen.getByLabelText("Remove pRS416 build from the workspace"));
+    expect(ws().workflows).toEqual([]);
+    expect(ws().workspaceView).toBe("flow");
+    act(() => toggleWorkflows());
   });
 
   it("renames the workspace itself", () => {

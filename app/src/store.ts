@@ -21,7 +21,7 @@ import { flipSelection, moveSelection, reverseComplementRecord, setOrigin } from
 import { orientToOri, orientationNotice } from "./lib/orient";
 import { withTrace, withoutTrace } from "./lib/trace";
 import { splitReads, type LinkedRead } from "./lib/reads";
-import { EMPTY_PROTOCOL, type Protocol } from "./lib/protocol";
+import { addStep, EMPTY_PROTOCOL, newStep, reserveStepIds, type Protocol, type StepKind } from "./lib/protocol";
 import {
   deleteKey,
   extendFeature,
@@ -714,6 +714,14 @@ interface WorkspaceState {
   sidebarOpen: boolean;
   /** What this workspace window is called, when it was given a name. */
   windowName: string | null;
+  /** Primer groups, in the order made, and the group each primer (by `primerKey`) is in. */
+  primerGroups: string[];
+  primerGroupOf: Record<string, string>;
+  addPrimerGroup: (name: string) => void;
+  removePrimerGroup: (name: string) => void;
+  /** Put a primer in a group (made if new), or in none with null. */
+  setPrimerGroup: (key: string, group: string | null) => void;
+  loadPrimerGroups: (groups: string[], of: Record<string, string>) => void;
   /** A short message shown briefly, e.g. after copying. */
   notice: { text: string; id: number } | null;
   error: string | null;
@@ -756,7 +764,9 @@ interface WorkspaceState {
   setWindowName: (name: string | null) => void;
   setWorkspaceView: (view: WorkspaceView) => void;
   /** Start a workflow and show it. Unnamed, it is called Workflow 1, 2, … */
-  newWorkflow: (name?: string) => number;
+  newWorkflow: (name?: string, manual?: boolean) => number;
+  /** Write a step someone ran by hand into this window's Manual workflow, starting it if there is none. */
+  recordManual: (action: ManualAction) => void;
   openWorkflow: (id: number) => void;
   openPrimers: (key: string | null) => void;
   removeWorkflow: (id: number) => void;
@@ -767,11 +777,32 @@ interface WorkspaceState {
   setWorkflowOutputs: (id: number, outputs: Record<string, number>) => void;
 }
 
+/** What the record of hand-run steps is called. There is at most one a window. */
+export const MANUAL_NAME = "Manual";
+
+/** One action run from a dialog, as the Manual workflow should remember it. */
+export interface ManualAction {
+  kind: Exclude<StepKind, "source">;
+  /** The workspace sequences it took in, in the order it took them. */
+  inputs: number[];
+  /** What it made, when that joined this workspace rather than a window of its own. */
+  output?: number;
+  /** pcr: the primers, by name. */
+  forward?: string;
+  reverse?: string;
+  /** digest: the enzymes it cut with, by name. */
+  enzymes?: string[];
+  /** Which product it carried on with, counting from 1 as the workflow numbers them. */
+  pick?: number;
+}
+
 /** A cloning design: steps that feed one another, under a name. */
 export interface Workflow {
   id: number;
   name: string;
   protocol: Protocol;
+  /** The record of hand-run steps: it is written by the dialogs, never edited or renamed. */
+  manual?: boolean;
   /** The sequences its last run made, by step id → document id. */
   outputs?: Record<string, number>;
 }
@@ -799,6 +830,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   activePane: 0,
   sidebarOpen: true,
   windowName: null,
+  primerGroups: [],
+  primerGroupOf: {},
   notice: null,
   error: null,
   pcrDialog: false,
@@ -899,13 +932,86 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   setWindowName: (windowName) => set({ windowName }),
   setWorkspaceView: (workspaceView) => set({ workspaceView }),
 
-  newWorkflow: (name) => {
+  newWorkflow: (name, manual) => {
     const id = nextWorkflowId++;
-    const workflow: Workflow = { id, name: name?.trim() || nextWorkflowName(get().workflows), protocol: EMPTY_PROTOCOL };
+    const workflow: Workflow = {
+      id,
+      name: manual ? MANUAL_NAME : name?.trim() || nextWorkflowName(get().workflows),
+      protocol: EMPTY_PROTOCOL,
+      ...(manual ? { manual: true } : {}),
+    };
     set((s) => ({ workflows: [...s.workflows, workflow], activeWorkflow: id, workspaceView: "flow" }));
     return id;
   },
+
+  recordManual: (action) => {
+    const workflows = [...get().workflows];
+    let at = workflows.findIndex((w) => w.manual);
+    if (at < 0) {
+      // Started quietly: someone running a dialog did not ask to be shown a chart.
+      workflows.push({ id: nextWorkflowId++, name: MANUAL_NAME, protocol: EMPTY_PROTOCOL, manual: true });
+      at = workflows.length - 1;
+    }
+    const manual = workflows[at];
+    let protocol = manual.protocol;
+    const outputs = { ...(manual.outputs ?? {}) };
+    reserveStepIds(protocol);
+
+    // Where each sequence it took in comes from: the step that made it, if one
+    // here did, so a chain of hand-run steps reads as a chain; else a Sequence
+    // step standing for what was open at the time.
+    const inputs: string[] = [];
+    for (const docId of action.inputs) {
+      const made = Object.keys(outputs).find((step) => outputs[step] === docId);
+      if (made && protocol.steps.some((s) => s.id === made)) {
+        inputs.push(made);
+        continue;
+      }
+      const standing = protocol.steps.find((s) => s.kind === "source" && s.source === String(docId));
+      if (standing) {
+        inputs.push(standing.id);
+        continue;
+      }
+      const source = newStep("source");
+      source.source = String(docId);
+      protocol = addStep(protocol, source);
+      inputs.push(source.id);
+    }
+
+    const step = newStep(action.kind, inputs);
+    if (action.forward) step.forward = action.forward;
+    if (action.reverse) step.reverse = action.reverse;
+    if (action.enzymes) step.enzymes = action.enzymes;
+    if (action.pick !== undefined) step.pick = action.pick;
+    protocol = addStep(protocol, step);
+    if (action.output !== undefined) outputs[step.id] = action.output;
+
+    workflows[at] = { ...manual, protocol, outputs };
+    set({ workflows });
+  },
   openWorkflow: (id) => set({ activeWorkflow: id, workspaceView: "flow" }),
+  addPrimerGroup: (name) => {
+    const n = name.trim();
+    if (n && !get().primerGroups.includes(n)) set((s) => ({ primerGroups: [...s.primerGroups, n] }));
+  },
+  removePrimerGroup: (name) =>
+    set((s) => ({
+      primerGroups: s.primerGroups.filter((g) => g !== name),
+      primerGroupOf: Object.fromEntries(Object.entries(s.primerGroupOf).filter(([, g]) => g !== name)),
+    })),
+  setPrimerGroup: (key, group) =>
+    set((s) => {
+      const of = { ...s.primerGroupOf };
+      if (group == null) delete of[key];
+      else of[key] = group;
+      const g = group?.trim();
+      return { primerGroupOf: of, primerGroups: g && !s.primerGroups.includes(g) ? [...s.primerGroups, g] : s.primerGroups };
+    }),
+  loadPrimerGroups: (groups, of) =>
+    set((s) => ({
+      primerGroups: [...s.primerGroups, ...groups.filter((g) => !s.primerGroups.includes(g))],
+      primerGroupOf: { ...of, ...s.primerGroupOf },
+    })),
   openPrimers: (key) => set({ selectedPrimer: key, workspaceView: "primers" }),
   removeWorkflow: (id) =>
     set((s) => {
@@ -914,11 +1020,12 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       const at = s.workflows.findIndex((w) => w.id === id);
       const next = workflows[Math.min(at, workflows.length - 1)];
       return next
-        ? { workflows, activeWorkflow: next.id, workspaceView: "flow" as const }
-        : { workflows, activeWorkflow: null, workspaceView: "panes" as const };
+        ? { workflows, activeWorkflow: next.id }
+        : { workflows, activeWorkflow: null };
     }),
+  // The Manual workflow keeps its name: it says what it is.
   renameWorkflow: (id, name) =>
-    set((s) => ({ workflows: s.workflows.map((w) => (w.id === id ? { ...w, name } : w)) })),
+    set((s) => ({ workflows: s.workflows.map((w) => (w.id === id && !w.manual ? { ...w, name } : w)) })),
   setWorkflowOutputs: (id, outputs) =>
     set((s) => ({ workflows: s.workflows.map((w) => (w.id === id ? { ...w, outputs } : w)) })),
   setProtocol: (protocol) =>

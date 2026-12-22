@@ -32,7 +32,7 @@ export function copyContent(kind: CopyKind): { text: string; message: string } |
   return { text, message: `Copied ${formatBp(text.length)} bp (${strand})` };
 }
 
-async function writeClipboard(text: string): Promise<void> {
+export async function writeClipboard(text: string): Promise<void> {
   // A menu click is not a page gesture, so the browser clipboard API can refuse it in the app.
   if (inDesktopApp) await writeText(text);
   else await navigator.clipboard.writeText(text);

@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "tabbingIdentifier": "opengene-sequence",
         "title": "OpenGene",
         "width": 1280,
         "height": 820,
@@ -45,6 +46,16 @@
         "ext": ["ab1"],
         "name": "Sanger trace",
         "role": "Viewer"
+      },
+      {
+        "ext": ["ogspace"],
+        "name": "OpenGene workspace",
+        "role": "Editor",
+        "rank": "Owner",
+        "exportedType": {
+          "identifier": "org.opengene.desktop.workspace",
+          "conformsTo": ["public.json"]
+        }
       }
     ],
     "icon": [

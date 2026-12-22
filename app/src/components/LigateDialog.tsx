@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { openInNewWindow, saveStep } from "../api";
+import { openInNewWindow, saveStep, windowKind } from "../api";
 import { appSettings } from "../appSettings";
 import { ligationStep } from "../lib/steps";
 import { StepToggle } from "./StepToggle";
@@ -19,12 +19,13 @@ export function LigateDialog() {
   const open = useWorkspace((s) => s.ligateDialog);
   const openLigateDialog = useWorkspace((s) => s.openLigateDialog);
   const docs = useWorkspace(useShallow((s) => s.docs.map((d) => d.store.getState().doc)));
+  const ids = useWorkspace(useShallow((s) => s.docs.map((d) => d.id)));
   const activeId = useWorkspace((s) => s.panes[s.activePane]);
   if (!open) return null;
-  return <LigateForm key={activeId ?? "none"} docs={docs} close={() => openLigateDialog(false)} />;
+  return <LigateForm key={activeId ?? "none"} docs={docs} ids={ids} close={() => openLigateDialog(false)} />;
 }
 
-function LigateForm({ docs, close }: { docs: OpenedFile[]; close: () => void }) {
+function LigateForm({ docs, ids, close }: { docs: OpenedFile[]; ids: number[]; close: () => void }) {
   /** Which sequences have been added, by their place in the window's list. */
   const [added, setAdded] = useState<number[]>([]);
   const [toAdd, setToAdd] = useState(0);
@@ -58,12 +59,20 @@ function LigateForm({ docs, close }: { docs: OpenedFile[]; close: () => void }) 
     e.preventDefault();
     if (!product) return;
     close();
-    await openInNewWindow({
-      path: "",
-      fileName: `${product.record.name}.gb`,
-      record: product.record,
-      recordCount: 1,
-    });
+    const file = { path: "", fileName: `${product.record.name}.gb`, record: product.record, recordCount: 1 };
+    // What a ligation makes is usually the point of the whole thing, so in a
+    // workspace it stays as an output rather than going off to its own window.
+    if (windowKind === "workspace") {
+      const { addDocument, showNotice, recordManual } = useWorkspace.getState();
+      const made = addDocument(file, "final");
+      showNotice(`${product.record.name} added to the workspace`);
+      const parts = added.map((i) => ids[i]);
+      if (parts.every((id) => id !== undefined)) {
+        recordManual({ kind: "ligate", inputs: parts, output: made, pick: products.indexOf(product) + 1 });
+      }
+    } else {
+      await openInNewWindow(file);
+    }
     if (appSettings().saveSteps) await saveStep(ligationStep(records, product));
   };
 

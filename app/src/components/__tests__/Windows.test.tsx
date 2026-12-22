@@ -48,6 +48,16 @@ describe("opening files directly", () => {
   });
 });
 
+describe("a workspace file on a sequence window", () => {
+  it("opens in a window of its own, not as a tab or a sequence", async () => {
+    await api.openFiles(["/d/W.ogspace"]);
+    const made = calls.filter((c) => c.cmd === "new_window");
+    expect(made).toHaveLength(1);
+    expect(made[0].args).toMatchObject({ kind: "workspace", workspace: "/d/W.ogspace", asTab: false });
+    expect(useWorkspace.getState().docs).toHaveLength(0);
+  });
+});
+
 describe("Add to Workspace", () => {
   // The desktop bridge only runs inside the app; here we check what it is asked to do.
   const spies = () => ({
