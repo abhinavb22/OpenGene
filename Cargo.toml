@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/opengene-core", "app/src-tauri"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,3 +13,9 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# minimap2 0.1.32 with one change, so it compiles on Windows: file paths are
+# read with as_encoded_bytes() rather than a Unix-only call. Drop this once a
+# release of the crate has it.
+[patch.crates-io]
+minimap2 = { path = "vendor/minimap2" }

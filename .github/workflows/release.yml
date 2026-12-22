@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # zlib again, last, with the C runtime it needs: minimap2 names it before the
+  # code that uses it, and the linker only looks forwards.
+  WINDOWS_RUSTFLAGS: -C target-feature=+crt-static -C link-arg=-Wl,--start-group -C link-arg=-lz -C link-arg=-lmingwex -C link-arg=-lmsvcrt -C link-arg=-lkernel32 -C link-arg=-lgcc -C link-arg=-Wl,--end-group
+
 jobs:
   build:
     strategy:
@@ -67,10 +72,24 @@ jobs:
             target
           key: ${{ matrix.name }}-${{ hashFiles('Cargo.lock') }}
 
+      # With only the static copies left, the app needs no MinGW DLLs beside it.
+      - name: Link the MinGW runtime statically
+        if: runner.os == 'Windows'
+        shell: bash
+        run: find /c/mingw64 \( -name 'libpthread.dll.a' -o -name 'libwinpthread.dll.a' -o -name 'libgcc_s.a' -o -name 'libz.dll.a' \) -print -delete
+
       # A cached target must not carry an older version's installers along.
       - name: Clear old installers
         shell: bash
         run: rm -rf target/release/bundle target/*/release/bundle
+
+      # The aligner is C called through bindings made on Linux: check its answers here too.
+      - name: Aligner tests (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS: ${{ env.WINDOWS_RUSTFLAGS }}
+        run: cargo test --release --target x86_64-pc-windows-gnu -p opengene-core --lib align
 
       - run: npm ci
         working-directory: app
@@ -83,6 +102,7 @@ jobs:
           # Signs the updates; installed copies refuse any that are not.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS: ${{ env.WINDOWS_RUSTFLAGS }}
         run: npm run tauri build -- --config src-tauri/tauri.release.conf.json ${{ matrix.args }}
 
       # A missing DLL only shows when the installed app starts.
@@ -94,6 +114,9 @@ jobs:
           Start-Process $setup -ArgumentList '/S' -Wait
           $dir = "$env:LOCALAPPDATA/OpenGene"
           Get-ChildItem $dir | Format-Table Name, Length
+          objdump -p "$dir/opengene.exe" | Select-String 'DLL Name'
+          # Only what every Windows has: the runner's MinGW would hide a missing DLL.
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           $app = Start-Process "$dir/opengene.exe" -PassThru
           Start-Sleep 10
           if ($app.HasExited) { throw "The installed app stopped, exit code $($app.ExitCode)" }

@@ -2117,8 +2117,6 @@ checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
 [[package]]
 name = "minimap2"
 version = "0.1.32+minimap2.2.31"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e162b9c5d84bcbdabc6603c27edcfb024fc49e91fa1fe54186454639e93271ea"
 dependencies = [
  "libc",
  "minimap2-sys",
