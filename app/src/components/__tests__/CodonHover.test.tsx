@@ -54,7 +54,7 @@ describe("hovering an amino acid", () => {
     // AmpR starts at 5433 (0-based 5432): its first codon is 5432–5434.
     const rowEl = container.querySelectorAll(".sequence-row");
     const row = [...rowEl].find((r) => r.querySelector(".seq-position")?.textContent === String(rowOf(5432) * m.basesPerRow + 1))!;
-    const firstAa = [...row.querySelectorAll(".seq-aa")].find((t) => t.textContent === "M")!;
+    const firstAa = [...row.querySelectorAll(".seq-protein-aa")].find((t) => t.textContent === "M")!;
     const hit = firstAa.parentElement!.querySelector(".seq-aa-hit")!;
     fireEvent.pointerEnter(hit);
 
@@ -79,9 +79,9 @@ describe("hovering an amino acid", () => {
     const row = [...container.querySelectorAll(".sequence-row")].find(
       (r) => r.querySelector(".seq-position")?.textContent === String(start + 1),
     )!;
-    const hits = [...row.querySelectorAll(".seq-aa-hit")];
+    const hits = [...row.querySelectorAll('.seq-aa-hit[data-aa-source^="f"]')];
     // The M of URA3 is the right-most amino acid of that row's URA3 strip.
-    const mHit = hits.find((h) => h.parentElement!.querySelector(".seq-aa")!.textContent === "M" &&
+    const mHit = hits.find((h) => h.parentElement!.querySelector(".seq-protein-aa")!.textContent === "M" &&
       Number(h.getAttribute("x")) >= baseX(m, 4307 - start) - 1)!;
     fireEvent.pointerEnter(mHit);
     const h = container.querySelector(".seq-codon-highlight")!;

@@ -205,8 +205,13 @@ describe("the primers window", () => {
 });
 
 describe("the settings window", () => {
-  it("sets the calculator every window starts from, and keeps it", async () => {
+  const showPrimerSettings = () => {
     render(<SettingsWindow />);
+    fireEvent.click(screen.getByRole("tab", { name: "Primers" }));
+  };
+
+  it("sets the calculator every window starts from, and keeps it", async () => {
+    showPrimerSettings();
     const select = screen.getByLabelText("Calculator") as HTMLSelectElement;
     expect(select.value).toBe("q5-0");
 
@@ -219,7 +224,7 @@ describe("the settings window", () => {
   });
 
   it("offers the salt only for a custom buffer", async () => {
-    render(<SettingsWindow />);
+    showPrimerSettings();
     expect(screen.queryByLabelText("Na⁺")).toBeNull();
     await act(async () => fireEvent.change(screen.getByLabelText("Calculator"), { target: { value: "custom" } }));
     expect(screen.getByLabelText("Na⁺")).toBeTruthy();

@@ -391,8 +391,8 @@ mod tests {
         assert_eq!(rec.topology, Topology::Circular);
         assert_eq!(rec.molecule.as_deref(), Some("DNA"));
         assert_eq!(rec.len(), 6463);
-        assert!(rec.sequence.starts_with("TTGAGATCCTTTTTTTCTGC"));
-        assert!(rec.sequence.ends_with("GATCAAAGGATCTTC"));
+        assert!(rec.sequence.starts_with("ACGCGCCCTGTAGCGGCGCA"));
+        assert!(rec.sequence.ends_with("CTGAATGGCGAATGG"));
         assert_eq!(rec.features.len(), 18);
         assert!(rec.warnings.is_empty(), "{:?}", rec.warnings);
     }
@@ -424,7 +424,7 @@ mod tests {
         let amp = rec.features.iter().find(|f| f.label == "AmpR").unwrap();
         assert_eq!(amp.kind, "CDS");
         assert_eq!(amp.strand, Strand::Forward);
-        assert_eq!((amp.location.spans[0].start, amp.location.spans[0].end), (5432, 6293));
+        assert_eq!((amp.location.spans[0].start, amp.location.spans[0].end), (2512, 3373));
         assert_eq!(
             amp.qualifier("description"),
             Some("β-lactamase; bla; confers resistance to ampicillin, carbenicillin, and related antibiotics")

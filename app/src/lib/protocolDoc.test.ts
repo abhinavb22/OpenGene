@@ -59,28 +59,28 @@ describe("a design as Markdown", () => {
   it("draws the chart as a diagram, with an arrow for each join", () => {
     const text = write(design());
     expect(text).toContain("```mermaid\nflowchart LR\n");
-    expect(text).toContain('s1["1. Sequence<br>pTest<br>662 bp"]');
+    expect(text).toContain('s1["1. Input Sequence<br>pTest<br>662 bp"]');
     expect(text).toContain('s2["2. Digest<br>EcoRI + BamHI<br>406 bp"]');
     expect(text).toContain("s1 --> s2");
   });
 
   it("writes every step out with the choices made in it", () => {
     const text = write(design());
-    expect(text).toContain("## 1. Sequence — pTest");
+    expect(text).toContain("## 1. Input Sequence — pTest");
     expect(text).toContain("- **Takes** nothing: this is where the design starts");
     expect(text).toContain("## 2. Digest — pTest_EcoRI_BamHI_cut");
-    expect(text).toContain("- **Takes** step 1 (Sequence)");
+    expect(text).toContain("- **Takes** step 1 (Input Sequence)");
     expect(text).toContain("- **Enzymes** EcoRI + BamHI");
     expect(text).toContain("- **Takes fragment** 1, counting from the biggest");
   });
 
   it("sums the whole scheme up before any of the detail", () => {
     const lines = write(design()).split("\n");
-    const head = lines.indexOf("| #   | Step     | Made                  | Size   |");
+    const head = lines.indexOf("| #   | Step           | Made                  | Size   |");
     expect(head).toBeGreaterThan(0);
-    expect(lines[head + 2]).toBe("| 1   | Sequence | pTest                 | 662 bp |");
-    expect(lines[head + 3]).toBe("| 2   | Digest   | pTest_EcoRI_BamHI_cut | 406 bp |");
-    expect(head).toBeLessThan(lines.indexOf("## 1. Sequence — pTest"));
+    expect(lines[head + 2]).toBe("| 1   | Input Sequence | pTest                 | 662 bp |");
+    expect(lines[head + 3]).toBe("| 2   | Digest         | pTest_EcoRI_BamHI_cut | 406 bp |");
+    expect(head).toBeLessThan(lines.indexOf("## 1. Input Sequence — pTest"));
   });
 
   it("gives each step in full, as its own step file would", () => {
@@ -90,7 +90,7 @@ describe("a design as Markdown", () => {
     expect(text).toContain("- **Ends** EcoRI, 5′ AATT / BamHI, 5′ GATC");
     expect(text).toContain("<summary>Sequence cut — pTest, 662 bp, circular</summary>");
     // A sequence step stands for something already open: nothing to write.
-    const source = text.split("## 1. Sequence")[1].split("## 2.")[0];
+    const source = text.split("## 1. Input Sequence")[1].split("## 2.")[0];
     expect(source).not.toContain("###");
   });
 

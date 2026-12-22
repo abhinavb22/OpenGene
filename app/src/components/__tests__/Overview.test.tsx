@@ -103,7 +103,11 @@ describe("the overview strip", () => {
     fireEvent.scroll(container.querySelector(".sequence-scroll")!, { target: { scrollTop: 2000 } });
     const moved = container.querySelector(".overview-viewport")!;
     expect(Number(moved.getAttribute("x"))).toBeGreaterThan(left);
-    expect(Number(moved.getAttribute("width"))).toBeCloseTo(width);
+    // Rows with enzyme names above them are taller, so a row more or less fits.
+    const perRow = Number(container.querySelectorAll(".sequence-row .seq-position")[1].textContent) -
+      Number(container.querySelectorAll(".sequence-row .seq-position")[0].textContent);
+    const oneRow = xOfBase(WIDTH, seqLen, perRow) - xOfBase(WIDTH, seqLen, 0);
+    expect(Math.abs(Number(moved.getAttribute("width")) - width)).toBeLessThan(oneRow + 0.01);
   });
 
   it("scrolls the bases to where it is pressed, and keeps scrolling while dragged", () => {

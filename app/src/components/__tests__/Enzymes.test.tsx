@@ -41,7 +41,7 @@ describe("restriction sites in the views", () => {
 
     // Clicking a name selects its recognition site (6 bp for EcoRV).
     fireEvent.pointerDown(ecoRV.querySelector("text")!, { button: 0, clientX: 900, clientY: 100 });
-    fireEvent.pointerUp(container.querySelector("svg")!, { clientX: 900, clientY: 100 });
+    fireEvent.pointerUp(container.querySelector("svg.plasmid-map")!, { clientX: 900, clientY: 100 });
     const sel = doc.getState().selection!;
     expect(record.sequence.slice(sel.start, sel.end)).toBe("GATATC");
   });

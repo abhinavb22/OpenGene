@@ -3,10 +3,15 @@
 import type { ReactNode } from "react";
 import { render } from "@testing-library/react";
 import { DocContext, activeDocStore, useWorkspace, type DocState } from "../../store";
+import { useAppSettings } from "../../appSettings";
 import type { SeqRecord } from "../../types";
 
-/** Empty the workspace, then open `record` in pane 1. */
+/**
+ * Empty the workspace, then open `record` in pane 1, numbered as it is
+ * written: renumbering a plasmid from its ori has tests of its own.
+ */
 export function openTestDoc(record: SeqRecord, path = "s.gbk") {
+  useAppSettings.setState({ startAtOri: false, orientToOri: false });
   useWorkspace.setState({ docs: [], panes: [null, null, null, null], paneCount: 1, activePane: 0, notice: null, error: null });
   useWorkspace.getState().addDocument({ path, fileName: path, record, recordCount: 1 });
   return activeDocStore()!;
