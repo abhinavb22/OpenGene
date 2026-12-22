@@ -23,7 +23,8 @@ jobs:
       matrix:
         include:
           - name: macos
-            os: macos-15
+            # Intel: the Apple silicon machines are often all taken. The app is universal either way.
+            os: macos-15-intel
             args: --target universal-apple-darwin --bundles app,dmg
           # The oldest Ubuntu available: a build only runs on its own glibc or newer.
           - name: linux
