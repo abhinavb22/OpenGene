@@ -647,3 +647,12 @@ The alignment behind it allows gaps: up to 60 bases of template may be skipped
 (a deletion the primer carries), and primer bases with nothing to pair with sit
 over the join (an insertion). No gap may open within 8 bases of the 3′ end, so
 the bases that prime always pair in one piece.
+
+Hovering over the sequence highlights the base pair under the pointer, with its
+position beside it. The highlight sits in its own layer, so moving the mouse does
+not redraw the sequence.
+
+`scripts/test-build.sh` builds and opens "OpenGene Test", a separate app with its
+own icon and settings, beside the installed OpenGene. `scripts/release.sh` raises
+the version and pushes it; GitHub Actions builds the installers, and installed
+copies offer the update when they next start.
