@@ -5,6 +5,7 @@ import { featureArcs, featureColor, featureGaps, formatBp, isDirectional, textCo
 import { LINEAR, bandPath, packLabelRows, posAtX, xOfPos, type LabelWant } from "../lib/linearLayout";
 import { useElementSize, useTextWidth } from "../lib/hooks";
 import { FeatureTooltip } from "./FeatureTooltip";
+import { MapZoom } from "./MapZoom";
 import { useSites } from "./useSites";
 import { cutPosition, siteDescription } from "../lib/enzymes";
 import { PRIMER_COLOR, primerStats, primerTail } from "../lib/primers";
@@ -44,7 +45,10 @@ export function LinearMap() {
   const seqLen = record.sequence.length;
   const sites = useSites();
   const primers = useMemo(() => (showPrimers ? record.primers : []), [record.primers, showPrimers]);
-  const { width, height } = size;
+  // Zooming stretches the line sideways; the pane scrolls over it.
+  const [zoom, setZoom] = useState(1);
+  const width = size.width * zoom;
+  const { height } = size;
 
   const layout = useMemo(() => {
     if (!width || !height || seqLen === 0) return null;
@@ -234,6 +238,8 @@ export function LinearMap() {
 
   return (
     <div className="map-container linear-map-container" ref={containerRef}>
+      <MapZoom zoom={zoom} setZoom={setZoom} />
+      <div className="map-scroll linear">
       {layout && (
         <svg
           className="plasmid-map linear-map"
@@ -451,6 +457,7 @@ export function LinearMap() {
         </svg>
       )}
       {hovered && pointer && <FeatureTooltip feature={hovered} seqLen={seqLen} x={pointer.x} y={pointer.y} />}
+      </div>
     </div>
   );
 }

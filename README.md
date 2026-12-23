@@ -617,3 +617,33 @@ File → Save Workspace… (or Save… in the workspace panel) writes one self-c
 - Sequence windows and workspace windows never share a tab bar: a workspace opened from (or dropped on) a sequence window gets its own window.
 - Installers for macOS, Windows and Linux are on the [Releases page](https://github.com/abhinavb22/OpenGene/releases). To publish a new version, raise `version` in `app/src-tauri/tauri.conf.json`, commit, then push a matching tag (`git tag v1.0.1 && git push origin v1.0.1`); GitHub Actions builds and publishes it. Running the Release workflow by hand builds the installers without publishing.
 - The app checks GitHub for a newer release as it starts and offers to install it (Settings → General turns this off, and has Check Now). Updates are signed: the private key is the `TAURI_SIGNING_PRIVATE_KEY` repository secret, and losing it means installed copies can no longer be updated. The Mac App Store build has no updater.
+
+- The Features window lists Edit, Duplicate and Delete against every feature (double-clicking a row edits it too), and has an **Add Feature…** button, so the actions the sequence view hides behind a double-click are in plain sight. Duplicate makes a copy on the same bases, named `<name> copy`.
+- Zooming the sequence view now grows everything in a row, not just the bases: feature bars and their names, protein tracks and codon numbers, ORF strips, enzyme names and primers all scale with the text size.
+- The Map tab has its own zoom (− 100% + in the corner, up to 600%). The map is drawn on a larger canvas and the pane scrolls over it, so a crowded plasmid or a long linear map can be read; the percentage button fits it back to the pane.
+- A primer that carries a point change is now shown annealed over the mismatch, with the mismatching bases in red on the sequence view and in the primer dialog ("1 base of this primer does not match…"). A real 5′ overhang is still treated as an overhang: the extension only counts when nearly all of the remaining primer matches. The Primers window shows ⚠ with the number of bases that differ.
+- Hovering the sequence shows the position of the base under the pointer.
+- Double-clicking an ORF selects the whole reading frame (a single click still picks one amino acid).
+
+## Primer binding by alignment
+
+A primer is placed by aligning it to the template rather than by looking for
+an exact copy of its last 10 bases. The alignment is ungapped and anchored at
+the 3′ end: the last 3 bases must pair, because a polymerase will not extend
+from a mismatched 3′ end, and mismatches are allowed anywhere else. Each
+candidate site scores its matching bases less twice its mismatches, and a site
+has to be worth at least 10 clean bases to count. The best-scoring stretch is
+the anneal; whatever is left at the 5′ end is the tail. The same rule now
+decides what PCR amplifies, so what is drawn is what PCR uses.
+
+## Primers drawn as they pair
+
+Nothing that fails to pair is drawn on the DNA. The 5′ tail, a mismatched base
+and an insertion all step up one level, clear of the sequence, and are drawn in
+grey — a mismatch no longer shows in red. Template the primer skips is left
+empty and spanned by a dashed grey line joining the parts that do anneal.
+
+The alignment behind it allows gaps: up to 60 bases of template may be skipped
+(a deletion the primer carries), and primer bases with nothing to pair with sit
+over the join (an insertion). No gap may open within 8 bases of the 3′ end, so
+the bases that prime always pair in one piece.

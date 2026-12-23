@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { receive, send, type PrimersState } from "../bus";
 import { formatBp } from "../lib/seq";
-import { meltingTemp, primerMismatch, primerStats, primerTail } from "../lib/primers";
+import { meltingTemp, primerMismatches, primerStats, primerTail } from "../lib/primers";
 import type { NebPair } from "../lib/nebTm";
 import { useNebTm } from "../lib/useNebTm";
 import { connectTmSettings } from "../tmSettings";
@@ -51,7 +51,7 @@ export function PrimersWindow() {
           tail,
           /** The part that anneals: the Tm that matters in the first cycles. */
           anneals: primer.sequence.slice(tail.length),
-          mismatched: primerMismatch(primer, state.sequence),
+          mismatched: primerMismatches(primer, state.sequence).length,
         };
       })
       .sort((a, b) => a.primer.start - b.primer.start);
@@ -149,7 +149,15 @@ export function PrimersWindow() {
                   <td className="name">
                     <span className="swatch primer-swatch" />
                     {primer.name}
-                    {mismatched && <span className="warn" title="The sequence under this primer has changed"> ⚠</span>}
+                    {mismatched > 0 && (
+                      <span
+                        className="warn"
+                        title={`${mismatched} ${mismatched === 1 ? "base does" : "bases do"} not match the sequence under this primer`}
+                      >
+                        {" "}
+                        ⚠ {mismatched}
+                      </span>
+                    )}
                   </td>
                   <td className="mono primer-sequence">
                     {tail && <span className="primer-tail">{tail}</span>}

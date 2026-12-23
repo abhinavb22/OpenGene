@@ -145,7 +145,7 @@ describe("adding a primer over the selection", () => {
         target: { value: "ACGTACGTACGTTTTTTTTTTTTTTTTTTACCGGTACCGGT" },
       }),
     );
-    expect(screen.getByText(/last 10 bases must match/)).toBeTruthy();
+    expect(screen.getByText(/does not anneal anywhere/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add Primer" }).hasAttribute("disabled")).toBe(true);
   });
 
@@ -247,12 +247,12 @@ describe("adding a primer over the selection", () => {
     // Every base of the primer is drawn, the tail marked as such.
     const runs = [...mark.querySelectorAll(".seq-primer-bases")];
     expect(runs.map((r) => r.textContent).join("")).toBe("CCGGAATTC" + binding);
-    expect(runs.filter((r) => r.classList.contains("tail")).map((r) => r.textContent).join("")).toBe("CCGGAATTC");
+    expect(runs.filter((r) => r.classList.contains("raised")).map((r) => r.textContent).join("")).toBe("CCGGAATTC");
     // The strip itself is pointed at the 3′ end, and the tail steps away in grey.
     const strips = [...mark.querySelectorAll(".seq-primer-strip")];
     expect(strips).toHaveLength(2);
     expect(strips[1].getAttribute("d")).toMatch(/L [\d.]+ [\d.]+ L/); // the point
-    expect(strips[0].classList.contains("tail")).toBe(true);
+    expect(strips[0].classList.contains("raised")).toBe(true);
     expect(mark.querySelector(".seq-primer-bend")).toBeTruthy();
     expect(mark.querySelector("title")!.textContent).toMatch(/29 nt, 9 nt 5′ tail · forward · Tm/);
   });

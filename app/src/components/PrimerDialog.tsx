@@ -9,8 +9,10 @@ import {
   MIN_ANNEAL,
   nextPrimerName,
   primerBinding,
+  primerMismatches,
   primerStats,
   siteLabel,
+  siteScore,
   type BindingSite,
 } from "../lib/primers";
 import type { NebPair } from "../lib/nebTm";
@@ -65,7 +67,7 @@ function PrimerDialogForm({ dialog, doc }: { dialog: NonNullable<PrimerDialogSta
   const [sequence, setSequence] = useState(initial.sequence);
   /** The site the user settled on: from the selection, the range fields, or a choice. */
   const [anchor, setAnchor] = useState<BindingSite | null>(
-    initial.anchor ? { ...initial.anchor, matchLength: initial.anchor.end - initial.anchor.start } : null,
+    initial.anchor ? { ...initial.anchor, matchLength: initial.anchor.end - initial.anchor.start, mismatches: 0 } : null,
   );
   const nameRef = useRef<HTMLInputElement>(null);
   /** The sequence box is plain text while it is being typed in, marked up after. */
@@ -101,21 +103,35 @@ function PrimerDialogForm({ dialog, doc }: { dialog: NonNullable<PrimerDialogSta
     [record.sequence, record.topology, clean],
   );
   const site: BindingSite | null = useMemo(() => {
-    // A site the user chose or typed wins, as long as the primer still ends
-    // in those bases; otherwise take the longest match, when there is only one.
+    // A site the user chose or typed wins, as long as the primer would still
+    // prime there on the same terms the aligner uses — a mutagenic primer
+    // keeps its site despite the base it means to change. Otherwise take the
+    // best alignment, when there is only one.
     if (anchor) {
-      const length = anchor.end - anchor.start;
-      const anneals = clean.slice(clean.length - length);
-      if (length >= MIN_ANNEAL && anneals === primerBinding(anchor, record.sequence)) return { ...anchor, matchLength: length };
+      const scored = siteScore(record.sequence, clean, anchor);
+      if (scored) return { ...anchor, matchLength: anchor.end - anchor.start, mismatches: scored.mismatches, blocks: scored.blocks };
     }
     if (!sites.length) return null;
     const picked = anchor && sites.find((s) => s.start === anchor.start && s.strand === anchor.strand);
     return picked ?? (sites.length === 1 ? sites[0] : null);
   }, [sites, anchor, clean, record.sequence]);
 
+  // The aligner already stretches the site over any mismatch it carries.
+  const bound = site;
   const strand: Strand = site?.strand ?? anchor?.strand ?? "forward";
-  const tail = site ? clean.slice(0, clean.length - (site.end - site.start)) : "";
-  const anneals = site ? clean.slice(tail.length) : "";
+  const tail = bound ? clean.slice(0, clean.length - (bound.end - bound.start)) : "";
+  const anneals = bound ? clean.slice(tail.length) : "";
+  // Which of the annealing bases disagree with the template, in primer order.
+  const mismatched = useMemo(() => {
+    if (!bound) return new Set<number>();
+    const wrong = primerMismatches({ sequence: clean, start: bound.start, end: bound.end, strand: bound.strand }, record.sequence);
+    const len = record.sequence.length;
+    const indexOf = (pos: number) => {
+      const along = ((pos - bound.start) % len + len) % len;
+      return bound.strand === "forward" ? along : bound.end - bound.start - 1 - along;
+    };
+    return new Set(wrong.map(indexOf));
+  }, [bound, clean, record.sequence]);
 
   // Melting temperatures come from NEB for the chosen product, or from
   // OpenGene's own nearest-neighbour sum when NEB is off or unreachable.
@@ -128,7 +144,7 @@ function PrimerDialogForm({ dialog, doc }: { dialog: NonNullable<PrimerDialogSta
   }, [anneals, tail, clean]);
   const neb = useNebTm(asked, tmOptions);
   const nebTmOf = (sequence: string) => (sequence ? neb.tm({ seq1: sequence })?.tm1 : undefined);
-  const stats = primerStats(clean, site ? site.end - site.start : 0, {
+  const stats = primerStats(clean, bound ? bound.end - bound.start : 0, {
     tm: nebTmOf(anneals),
     tmWhole: nebTmOf(clean),
   });
@@ -145,7 +161,7 @@ function PrimerDialogForm({ dialog, doc }: { dialog: NonNullable<PrimerDialogSta
   /** Replace the annealing part with the bases of `range`, keeping the tail. */
   const anneal = (range: { start: number; end: number }, onStrand: Strand, keepTail = tail) => {
     setSequence(keepTail + primerBinding({ ...range, strand: onStrand }, record.sequence));
-    setAnchor({ ...range, strand: onStrand, matchLength: range.end - range.start });
+    setAnchor({ ...range, strand: onStrand, matchLength: range.end - range.start, mismatches: 0 });
   };
 
   const flipStrand = (next: Strand) => {
@@ -159,8 +175,8 @@ function PrimerDialogForm({ dialog, doc }: { dialog: NonNullable<PrimerDialogSta
   const [startText, setStartText] = useState("");
   const [endText, setEndText] = useState("");
   const [editingRange, setEditingRange] = useState(false);
-  const shownStart = editingRange ? startText : site ? String(site.start + 1) : "";
-  const shownEnd = editingRange ? endText : site ? String(site.end > seqLen ? site.end - seqLen : site.end) : "";
+  const shownStart = editingRange ? startText : bound ? String(bound.start + 1) : "";
+  const shownEnd = editingRange ? endText : bound ? String(bound.end > seqLen ? bound.end - seqLen : bound.end) : "";
 
   const applyRange = (startValue: string, endValue: string) => {
     const start = Number(startValue);
@@ -177,20 +193,20 @@ function PrimerDialogForm({ dialog, doc }: { dialog: NonNullable<PrimerDialogSta
     : !clean
       ? "Type the primer's sequence, or select the bases it should anneal to."
       : !sites.length
-        ? `The last ${MIN_ANNEAL} bases must match the sequence; this primer's 3′ end does not.`
+        ? `This primer does not anneal anywhere: its 3′ end must match the sequence, over at least ${MIN_ANNEAL} bases.`
         : !site
           ? `This primer binds in ${sites.length} places. Choose the one you mean.`
           : null;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (problem || !site) return;
+    if (problem || !bound) return;
     const primer: Primer = {
       name: name.trim(),
       sequence: clean,
-      start: site.start,
-      end: site.end,
-      strand: site.strand,
+      start: bound.start,
+      end: bound.end,
+      strand: bound.strand,
       qualifiers: original?.qualifiers,
     };
     if (dialog.mode === "edit") updatePrimer(dialog.index, primer);
@@ -258,7 +274,15 @@ function PrimerDialogForm({ dialog, doc }: { dialog: NonNullable<PrimerDialogSta
               {clean ? (
                 <>
                   {tail && <span className="primer-tail">{tail}</span>}
-                  <span className="primer-binding">{clean.slice(tail.length)}</span>
+                  <span className="primer-binding">
+                    {mismatched.size
+                      ? [...anneals].map((base, i) => (
+                          <span key={i} className={mismatched.has(i) ? "primer-mismatch" : undefined}>
+                            {base}
+                          </span>
+                        ))
+                      : clean.slice(tail.length)}
+                  </span>
                 </>
               ) : (
                 <span className="placeholder">Type or paste the whole primer, overhang included</span>
@@ -321,7 +345,7 @@ function PrimerDialogForm({ dialog, doc }: { dialog: NonNullable<PrimerDialogSta
           </label>
           <div className="field length">
             <span>Anneals over</span>
-            <output>{site ? `${formatBp(rangeLength(site.start + 1, site.end, seqLen))} bp` : "—"}</output>
+            <output>{bound ? `${formatBp(rangeLength(bound.start + 1, bound.end, seqLen))} bp` : "—"}</output>
           </div>
         </div>
 
@@ -357,6 +381,12 @@ function PrimerDialogForm({ dialog, doc }: { dialog: NonNullable<PrimerDialogSta
         </div>
         {neb.error && <p className="field-hint warn">{neb.error}</p>}
 
+        {bound && mismatched.size > 0 && (
+          <p className="field-hint warn">
+            {mismatched.size === 1 ? "1 base of this primer does not match" : `${mismatched.size} bases of this primer do not match`}{" "}
+            the template under it (shown in red). That is what a mutagenic primer is for; check it is the change you meant.
+          </p>
+        )}
         {site && stats.warnings.map((w) => (
           <p className="field-hint warn" key={w}>
             {w}

@@ -253,6 +253,30 @@ export default function App() {
       receive("feature-clicked", (index) => {
         if (isActiveWindow()) activeDocStore()?.getState().selectFeature(index, { reveal: true });
       }),
+      receive("feature-edit", (index) => {
+        if (!isActiveWindow()) return;
+        const app = activeDocStore()?.getState();
+        if (!app) return;
+        // Show the feature in the view, then open it for editing.
+        if (index >= 0) app.selectFeature(index, { reveal: true });
+        app.openFeatureDialog(index < 0 ? { mode: "add" } : { mode: "edit", index });
+      }),
+      receive("feature-duplicate", (index) => {
+        if (!isActiveWindow()) return;
+        const app = activeDocStore()?.getState();
+        const feature = app?.doc.record.features[index];
+        if (!app || !feature) return;
+        // The copy sits on the same bases, named so the two can be told
+        // apart; the label qualifier goes with it, so saving writes the name.
+        const label = `${feature.label} copy`;
+        const qualifiers = feature.qualifiers.filter((q) => q.key !== "label");
+        qualifiers.unshift({ key: "label", value: label });
+        app.addFeature({ ...feature, label, qualifiers });
+      }),
+      receive("feature-delete", (index) => {
+        if (!isActiveWindow()) return;
+        activeDocStore()?.getState().deleteFeature(index);
+      }),
       receive("primers-window-ready", publish),
       receive("primer-clicked", (index) => {
         if (isActiveWindow()) activeDocStore()?.getState().selectPrimer(index, { reveal: true });

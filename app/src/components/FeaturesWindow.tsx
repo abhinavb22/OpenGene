@@ -62,6 +62,10 @@ export function FeaturesWindow() {
       <header className="features-header">
         <strong>{rows.length} features</strong>
         <span className="muted">{state.fileName}</span>
+        <span className="spacer" />
+        <button type="button" className="button" onClick={() => void send("feature-edit", -1)}>
+          Add Feature…
+        </button>
       </header>
       <div className="features-scroll">
         <table className="features-table">
@@ -73,6 +77,7 @@ export function FeaturesWindow() {
               <th className="num">Length</th>
               <th>Strand</th>
               <th>Description</th>
+              <th className="actions-head">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -83,6 +88,8 @@ export function FeaturesWindow() {
                   key={index}
                   className={index === state.selectedFeature ? "selected" : ""}
                   onClick={() => void send("feature-clicked", index)}
+                  onDoubleClick={() => void send("feature-edit", index)}
+                  title="Click to select it in the sequence; double-click to edit it"
                 >
                   <td className="name">
                     <span className="swatch" style={{ background: featureColor(feature) }} />
@@ -96,6 +103,30 @@ export function FeaturesWindow() {
                   <td>{feature.strand === "forward" ? "→" : "←"}</td>
                   <td className="description" title={describe(feature)}>
                     {describe(feature)}
+                  </td>
+                  {/* The same three actions a double-click in the sequence view offers, in plain sight. */}
+                  <td className="row-actions" onClick={(e) => e.stopPropagation()}>
+                    <button type="button" className="link-button" title="Edit this feature" onClick={() => void send("feature-edit", index)}>
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="link-button"
+                      title="Make a copy of this feature"
+                      onClick={() => void send("feature-duplicate", index)}
+                    >
+                      Duplicate
+                    </button>
+                    <button
+                      type="button"
+                      className="link-button danger"
+                      title="Delete this feature"
+                      onClick={() => {
+                        if (confirm(`Delete the feature “${feature.label}”?`)) void send("feature-delete", index);
+                      }}
+                    >
+                      Delete
+                    </button>
                   </td>
                 </tr>
               );

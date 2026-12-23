@@ -24,6 +24,7 @@ import {
 } from "../lib/seq";
 import { useElementSize, useTextWidth } from "../lib/hooks";
 import { FeatureTooltip } from "./FeatureTooltip";
+import { MapZoom } from "./MapZoom";
 import { useSites } from "./useSites";
 import { cutPosition, siteDescription } from "../lib/enzymes";
 import { PRIMER_COLOR, primerStats, primerTail } from "../lib/primers";
@@ -81,7 +82,10 @@ export function PlasmidMap() {
   const hoveredPrimer = useDoc((s) => s.hoveredPrimer);
   const { selectPrimer, hoverPrimer, openPrimerDialog } = store.getState();
   const primers = useMemo(() => (showPrimers ? record.primers : []), [record.primers, showPrimers]);
-  const { width, height } = size;
+  // Zooming draws the map on a bigger canvas and lets the pane scroll over it.
+  const [zoom, setZoom] = useState(1);
+  const width = size.width * zoom;
+  const height = size.height * zoom;
   const cx = width / 2;
   const cy = height / 2;
   // The map can be turned for viewing; the sequence itself is not touched.
@@ -109,7 +113,8 @@ export function PlasmidMap() {
     // Leave room around the circle for the outer rings and the label columns.
     const radius = Math.max(
       70,
-      Math.min(height / 2 - 40 - (laneCount - 1) * LANE_GAP, width / 2 - 190 - (laneCount - 1) * LANE_GAP, 300),
+      // The circle has a resting size; zooming in is what grows it past that.
+      Math.min(height / 2 - 40 - (laneCount - 1) * LANE_GAP, width / 2 - 190 - (laneCount - 1) * LANE_GAP, 300 * zoom),
     );
 
     const drawn: DrawnFeature[] = shown.map((f, k) => {
@@ -271,6 +276,7 @@ export function PlasmidMap() {
 
   return (
     <div className="map-container" ref={containerRef}>
+      <MapZoom zoom={zoom} setZoom={setZoom} />
       <button
         className={`map-rotate${rotating ? " on" : ""}`}
         aria-label="Rotate map"
@@ -284,6 +290,7 @@ export function PlasmidMap() {
           <path d="M12.6 1.8v3h-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
+      <div className={`map-scroll${zoom > 1 ? " zoomed" : ""}`}>
       {layout && (
         <svg
           className={`plasmid-map${rotating ? " rotating" : ""}`}
@@ -513,6 +520,7 @@ export function PlasmidMap() {
         </svg>
       )}
       {hovered && pointer && <FeatureTooltip feature={hovered} seqLen={seqLen} x={pointer.x} y={pointer.y} />}
+      </div>
     </div>
   );
 }

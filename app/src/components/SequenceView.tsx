@@ -11,7 +11,6 @@ import {
 import { useDoc, useDocStore } from "../store";
 import {
   FONT_SIZE,
-  ROW,
   baseX,
   boundaryAtX,
   boundaryX,
@@ -19,7 +18,7 @@ import {
   sequenceMetrics,
   rowAtY,
   rowGeometry,
-  SITE_LANE,
+  rowSizes,
   type Metrics,
   type Row,
   type RowGeometry,
@@ -33,7 +32,7 @@ import type { Feature, Primer, Selection } from "../types";
 import type { Range } from "../lib/edit";
 import { FeatureTooltip } from "./FeatureTooltip";
 import { useSites } from "./useSites";
-import { primerBaseAt, primerStats, primerTail } from "../lib/primers";
+import { primerPlacement, primerStats, type PrimerPlacement } from "../lib/primers";
 import { cutPosition, siteDescription, type CutSite } from "../lib/enzymes";
 import { OverviewStrip } from "./OverviewStrip";
 import { strandEnds, type StrandEnds } from "../lib/digest";
@@ -87,6 +86,8 @@ export function SequenceView() {
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   /** The amino acid under the pointer, whose codon is highlighted in the DNA. */
   const [hoverCodon, setHoverCodon] = useState<HoveredCodon | null>(null);
+  /** The base the pointer is over, so its position can be read off. */
+  const [hoverBase, setHoverBase] = useState<number | null>(null);
   const measureMono = useTextWidth(MONO);
   const measureLabel = useTextWidth(LABEL_FONT);
 
@@ -167,6 +168,12 @@ export function SequenceView() {
   const hoveredPrimer = useDoc((s) => s.hoveredPrimer);
   const { selectPrimer, hoverPrimer, openPrimerDialog } = store.getState();
   const primers = useMemo(() => (showPrimers ? record.primers : []), [record.primers, showPrimers]);
+  // Where every base of every primer sits, worked out by aligning it to the
+  // sequence: what pairs, what is raised clear of it, what template it skips.
+  const primerPlacements = useMemo(
+    () => primers.map((primer) => primerPlacement(primer, sequence, record.topology)),
+    [primers, sequence, record.topology],
+  );
 
   // Each trace written out base by base, so every row can slice its own part.
   const traces = useMemo(
@@ -179,6 +186,9 @@ export function SequenceView() {
     [record, showOrfs, orfFrames, orfMinLength],
   );
 
+  // Feature, enzyme and primer names grow with the bases, so a name measured
+  // at the reference size has to be scaled to the size it is drawn at.
+  const labelScale = rowSizes(fontSize).scale;
   const rows = useMemo(
     () =>
       size.width
@@ -190,9 +200,17 @@ export function SequenceView() {
             follows: (i) => continuations[i - record.features.length]?.of,
             strips: orfs,
             fontSize,
-            sites: sites.map((site) => ({ pos: cutPosition(site), width: measureLabel(site.group.names[0]) })),
+            sites: sites.map((site) => ({
+              pos: cutPosition(site),
+              width: measureLabel(site.group.names[0]) * labelScale,
+            })),
             charWidth: metrics.charWidth,
-            primers: primers.map((pr) => ({ start: pr.start, end: pr.end, tail: primerTail(pr).length, strand: pr.strand })),
+            primers: primers.map((pr, i) => ({
+              start: pr.start,
+              end: pr.end,
+              tail: pr.sequence.length - primerPlacements[i].annealBases,
+              strand: pr.strand,
+            })),
             traceCount: traces.length,
             lead: showComplement ? overhangs.leftExtra.length : 0,
           })
@@ -210,6 +228,7 @@ export function SequenceView() {
       fontSize,
       sites,
       measureLabel,
+      labelScale,
       primers,
       traces.length,
     ],
@@ -297,6 +316,18 @@ export function SequenceView() {
     return bestDistance <= 3 ? best : fallback;
   };
 
+  /** The base (0-based) the pointer is over, or null when it is past the end of a row. */
+  const baseAt = (e: { clientX: number; clientY: number }): number | null => {
+    if (!rows.length) return null;
+    const box = scrollRef.current!.getBoundingClientRect();
+    const y = e.clientY - box.top + scrollRef.current!.scrollTop;
+    const row = rows[rowAtY(rows, Math.max(0, y))];
+    const rm = rowMetrics(metrics, row);
+    const offset = Math.floor((e.clientX - box.left - rm.left) / rm.charWidth);
+    if (offset < 0 || offset >= row.end - row.start) return null;
+    return row.start + offset;
+  };
+
   const positionAt = (e: { clientX: number; clientY: number }): number => {
     const box = scrollRef.current!.getBoundingClientRect();
     const y = e.clientY - box.top + scrollRef.current!.scrollTop;
@@ -346,11 +377,15 @@ export function SequenceView() {
     const box = e.currentTarget.getBoundingClientRect();
     setPointer({ x: e.clientX - box.left, y: e.clientY - box.top });
     const d = drag.current;
-    if (!d) return;
+    if (!d) {
+      setHoverBase(baseAt(e));
+      return;
+    }
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) return;
     d.moved = true;
     hover(null);
     setHoverCodon(null);
+    setHoverBase(null);
     const here = positionAt(e);
     if (d.aa) {
       // Dragging along a protein selects whole codons, in reading order.
@@ -458,11 +493,18 @@ export function SequenceView() {
           const primer = (e.target as Element).closest("[data-primer]")?.getAttribute("data-primer");
           if (primer != null) return openPrimerDialog({ mode: "edit", index: Number(primer) });
           const index = (e.target as Element).closest("[data-feature]")?.getAttribute("data-feature");
-          if (index != null) store.getState().openFeatureDialog({ mode: "edit", index: Number(index) });
+          if (index != null) return store.getState().openFeatureDialog({ mode: "edit", index: Number(index) });
+          // An ORF strip: a click picks one amino acid, a double-click takes the whole ORF.
+          const orfAttr = (e.target as Element).closest("[data-orf]")?.getAttribute("data-orf");
+          if (orfAttr != null) {
+            const orf = orfs[Number(orfAttr)];
+            if (orf) select({ start: orf.start, end: orf.end > seqLen ? orf.end - seqLen : orf.end });
+          }
         }}
         onPointerLeave={() => {
           setPointer(null);
           setHoverCodon(null);
+          setHoverBase(null);
           if (!drag.current) { hover(null); hoverPrimer(null); }
         }}
       >
@@ -500,6 +542,7 @@ export function SequenceView() {
               hoveredSite={hoveredSite}
               onSiteHover={(k) => !drag.current && setHoveredSite(k)}
               primers={primers}
+              primerPlacements={primerPlacements}
               selectedPrimer={selectedPrimer}
               hoveredPrimer={hoveredPrimer}
               onPrimerHover={(k) => !drag.current && hoverPrimer(k)}
@@ -509,6 +552,14 @@ export function SequenceView() {
             />
           ))}
         </div>
+        {pointer && hoverBase != null && !hoverCodon && !hovered && (
+          <div
+            className="tooltip position-tooltip"
+            style={{ left: pointer.x + 14, top: pointer.y + 14 + (scrollRef.current?.scrollTop ?? 0) }}
+          >
+            {formatBp(hoverBase + 1)}
+          </div>
+        )}
         {pointer && hoverCodon ? (
           <CodonTooltip
             hovered={hoverCodon}
@@ -607,6 +658,8 @@ interface RowProps {
   hoveredSite: number | null;
   onSiteHover: (index: number | null) => void;
   primers: Primer[];
+  /** Per primer, where each of its bases sits over the sequence. */
+  primerPlacements: PrimerPlacement[];
   selectedPrimer: number | null;
   hoveredPrimer: number | null;
   onPrimerHover: (index: number | null) => void;
@@ -702,6 +755,7 @@ function rowMetrics(m: Metrics, row: Row): Metrics {
 
 function SequenceRow(p: RowProps) {
   const { row, geometry: g } = p;
+  const sz = row.sizes;
   const m = rowMetrics(p.metrics, row);
   const rowLength = row.end - row.start;
 
@@ -748,6 +802,7 @@ function SequenceRow(p: RowProps) {
           key={`fp${i}`}
           piece={piece}
           primer={p.primers[piece.index]}
+          placement={p.primerPlacements[piece.index]}
           row={row}
           m={m}
           seqLen={p.seqLen}
@@ -765,9 +820,9 @@ function SequenceRow(p: RowProps) {
             key={i}
             className="seq-selection"
             x={baseX(m, a)}
-            y={ROW.padTop}
+            y={sz.padTop}
             width={baseX(m, b - 1) + m.charWidth - baseX(m, a)}
-            height={g.strandsBottom - ROW.padTop}
+            height={g.strandsBottom - sz.padTop}
           />
         ))}
 
@@ -776,9 +831,9 @@ function SequenceRow(p: RowProps) {
             key={`h${i}`}
             className="seq-hit"
             x={baseX(m, a)}
-            y={ROW.padTop}
+            y={sz.padTop}
             width={baseX(m, b - 1) + m.charWidth - baseX(m, a)}
-            height={g.strandsBottom - ROW.padTop}
+            height={g.strandsBottom - sz.padTop}
           />
         ))}
         {badBoxes.map((a) => (
@@ -786,9 +841,9 @@ function SequenceRow(p: RowProps) {
             key={`m${a}`}
             className="seq-hit-mismatch"
             x={baseX(m, a)}
-            y={ROW.padTop}
+            y={sz.padTop}
             width={m.charWidth}
-            height={g.strandsBottom - ROW.padTop}
+            height={g.strandsBottom - sz.padTop}
           />
         ))}
 
@@ -953,7 +1008,7 @@ function SequenceRow(p: RowProps) {
             className="seq-caret"
             x1={boundaryX(m, caret)}
             x2={boundaryX(m, caret)}
-            y1={ROW.padTop - 2}
+            y1={sz.padTop - 2}
             y2={g.strandsBottom + 2}
           />
         )}
@@ -962,7 +1017,7 @@ function SequenceRow(p: RowProps) {
           const x0 = baseX(m, gap.start - row.start);
           const x1 = baseX(m, gap.end - 1 - row.start) + m.charWidth;
           const y = g.lanesTop + row.lanesShift + row.laneTops[gap.lane];
-          const mid = y + (row.laneTranslated[gap.lane] ? ROW.aminoAcidHeight : 0) + (ROW.laneHeight - 3) / 2;
+          const mid = y + (row.laneTranslated[gap.lane] ? sz.aminoAcidHeight : 0) + (sz.laneHeight - 3) / 2;
           const feature = p.features[gap.featureIndex];
           if (!feature) return null;
           return (
@@ -984,13 +1039,13 @@ function SequenceRow(p: RowProps) {
           const x1 = baseX(m, piece.end - 1 - row.start) + m.charWidth;
           // A lane with a protein in it keeps the protein above and the bars under it.
           const y = g.lanesTop + row.lanesShift + row.laneTops[piece.lane];
-          const barY = y + (row.laneTranslated[piece.lane] ? ROW.aminoAcidHeight : 0);
-          const h = ROW.laneHeight - 3;
+          const barY = y + (row.laneTranslated[piece.lane] ? sz.aminoAcidHeight : 0);
+          const h = sz.laneHeight - 3;
           const onward = p.continuations[piece.featureIndex - p.features.length];
           if (onward) {
             const forward = onward.feature.strand === "forward";
             const label = onward.feature.label;
-            const labelWidth = p.measureLabel(label);
+            const labelWidth = p.measureLabel(label) * sz.scale;
             const mid = barY + h / 2;
             const cx = (x0 + x1) / 2;
             const withLabel = labelWidth + 40 < x1 - x0;
@@ -1016,7 +1071,7 @@ function SequenceRow(p: RowProps) {
                   <>
                     <line className="seq-onward-line" x1={x0} x2={cx - labelWidth / 2 - 6} y1={mid} y2={mid} />
                     <line className="seq-onward-line" x1={cx + labelWidth / 2 + 6} x2={x1} y1={mid} y2={mid} />
-                    <text className="seq-onward-label" x={cx} y={mid} textAnchor="middle" dy="0.35em">
+                    <text className="seq-onward-label" style={{ fontSize: sz.smallFont }} x={cx} y={mid} textAnchor="middle" dy="0.35em">
                       {label}
                     </text>
                   </>
@@ -1039,7 +1094,7 @@ function SequenceRow(p: RowProps) {
             points = `${x0},${barY} ${x1},${barY} ${x1},${barY + h} ${x0},${barY + h}`;
           }
           const active = piece.featureIndex === p.selectedFeature || piece.featureIndex === p.hoveredFeature;
-          const labelFits = p.measureLabel(feature.label) + 14 < x1 - x0;
+          const labelFits = p.measureLabel(feature.label) * sz.scale + 14 < x1 - x0;
           const codons = p.showAllTranslations || feature.showTranslation ? p.translations.get(piece.featureIndex) : undefined;
           return (
             <g
@@ -1058,6 +1113,7 @@ function SequenceRow(p: RowProps) {
               {labelFits && (
                 <text
                   className="seq-feature-label"
+                  style={{ fontSize: sz.labelFont }}
                   x={(x0 + x1) / 2}
                   y={barY + h / 2}
                   fill={textColorOn(fill)}
@@ -1093,6 +1149,7 @@ function SequenceRow(p: RowProps) {
             key={`rp${i}`}
             piece={piece}
             primer={p.primers[piece.index]}
+            placement={p.primerPlacements[piece.index]}
             row={row}
             m={m}
             seqLen={p.seqLen}
@@ -1117,8 +1174,8 @@ function SequenceRow(p: RowProps) {
                 to={strip.end}
                 row={row}
                 m={m}
-                y={row.stripsTop + strip.lane * ROW.stripHeight}
-                height={ROW.stripHeight - 3}
+                y={row.stripsTop + strip.lane * sz.stripHeight}
+                height={sz.stripHeight - 3}
                 color={orfColor(orf)}
                 hoverCodon={p.hoverCodon}
                 onCodonHover={p.onCodonHover}
@@ -1166,7 +1223,7 @@ function ProteinTrack(props: {
   to: number;
   row: Row;
   m: Metrics;
-  /** Top of the lane; the track fills ROW.aminoAcidHeight from here. */
+  /** Top of the lane; the track fills the row's aminoAcidHeight from here. */
   y: number;
   firstNumber: number;
   ruler: boolean;
@@ -1182,19 +1239,20 @@ function ProteinTrack(props: {
     props.selectedCodons && props.selectedCodons[0] && codons.includes(props.selectedCodons[0])
       ? new Set(props.selectedCodons)
       : null;
-  const numberY = y + 5;
-  const rulerY = y + 12;
-  const letterY = y + 19.5;
-  const letterTop = y + 13;
-  const letterHeight = ROW.aminoAcidHeight - 14;
-  const aaFont = Math.min(12, Math.max(7, m.charWidth * 1.8));
-  const stopWidth = Math.min(12, 3 * m.charWidth - 1);
+  const k = row.sizes.scale;
+  const numberY = y + 5 * k;
+  const rulerY = y + 12 * k;
+  const letterY = y + 19.5 * k;
+  const letterTop = y + 13 * k;
+  const letterHeight = row.sizes.aminoAcidHeight - 14 * row.sizes.scale;
+  const aaFont = Math.min(12 * k, Math.max(7, m.charWidth * 1.8));
+  const stopWidth = Math.min(12 * k, 3 * m.charWidth - 1);
   const centre = (c: Codon) => baseX(m, c.positions[1] - row.start) + m.charWidth / 2;
   const centres = shown.map(({ codon }) => centre(codon));
   // The ruler runs across the codons shown here, a tick at each.
   const rulerPathD = props.ruler
     ? `M ${Math.min(...centres) - 1.5 * m.charWidth} ${rulerY} H ${Math.max(...centres) + 1.5 * m.charWidth}` +
-      centres.map((x) => ` M ${x.toFixed(1)} ${rulerY - 3} V ${rulerY}`).join("")
+      centres.map((x) => ` M ${x.toFixed(1)} ${rulerY - 3 * k} V ${rulerY}`).join("")
     : "";
 
   return (
@@ -1222,7 +1280,7 @@ function ProteinTrack(props: {
               onPointerLeave={() => onCodonHover(null)}
             />
             {props.ruler && (number === 1 || number % 5 === 0) && (
-              <text className="seq-protein-number" x={cx} y={numberY} textAnchor="middle" dy="0.35em">
+              <text className="seq-protein-number" style={{ fontSize: row.sizes.tinyFont }} x={cx} y={numberY} textAnchor="middle" dy="0.35em">
                 {number}
               </text>
             )}
@@ -1301,8 +1359,8 @@ function AminoAcidStrip(props: {
   const x1 = baseX(m, last - row.start) + m.charWidth;
   const textColor = textColorOn(color);
   // Letters and stop boxes shrink when a codon (three characters) gets narrow.
-  const aaFont = Math.min(11, Math.max(6, m.charWidth * 2));
-  const stopWidth = Math.min(12, 3 * m.charWidth - 1);
+  const aaFont = Math.min(11 * row.sizes.scale, Math.max(6, m.charWidth * 2));
+  const stopWidth = Math.min(12 * row.sizes.scale, 3 * m.charWidth - 1);
 
   return (
     <>
@@ -1379,7 +1437,7 @@ function CodonHighlight({
   const inRow = codon.positions.filter((p) => p >= row.start && p < row.end).sort((a, b) => a - b);
   if (inRow.length === 0) return null;
   const onBottom = codon.reverse && showComplement;
-  const y = onBottom ? g.bottomTop : ROW.padTop;
+  const y = onBottom ? g.bottomTop : row.sizes.padTop;
   // Contiguous runs of bases (a codon split by an intron or the origin may have two).
   const runs: [number, number][] = [];
   for (const pos of inRow) {
@@ -1432,7 +1490,7 @@ function SiteMarks(props: {
       const top = cut.top === 0 && row.end === seqLen && row.start > 0 ? seqLen : cut.top;
       if (!inRow(top)) return;
       cutLines.push(
-        <path key={`${k}-${c}`} className="seq-site-cut" d={`M ${x(top)} ${off + ROW.padTop} V ${off + g.rulerY}`} />,
+        <path key={`${k}-${c}`} className="seq-site-cut" d={`M ${x(top)} ${off + row.sizes.padTop} V ${off + g.rulerY}`} />,
       );
     });
   });
@@ -1444,7 +1502,7 @@ function SiteMarks(props: {
         const site = sites[index];
         const pos = cutPosition(site);
         const lx = x(pos);
-        const y = (lane + 1) * SITE_LANE - 2;
+        const y = (lane + 1) * row.sizes.siteLane - 2;
         const several = sites.filter((s) => s.group === site.group).length > 1;
         return (
           <g
@@ -1455,8 +1513,8 @@ function SiteMarks(props: {
             onPointerLeave={() => onHover(null)}
           >
             <title>{siteDescription(site, seqLen)}</title>
-            <line x1={lx} x2={lx} y1={y + 2} y2={row.aboveHeight + ROW.padTop} />
-            <text x={lx + 2} y={y}>
+            <line x1={lx} x2={lx} y1={y + 2} y2={row.aboveHeight + row.sizes.padTop} />
+            <text x={lx + 2} y={y} style={{ fontSize: row.sizes.labelFont }}>
               {site.group.names[0]}
             </text>
           </g>
@@ -1486,9 +1544,9 @@ function SiteHighlight({ site, row, m, g, seqLen }: { site: CutSite; row: Row; m
             key={s}
             className="seq-site-highlight"
             x={baseX(m, a - row.start)}
-            y={ROW.padTop}
+            y={row.sizes.padTop}
             width={baseX(m, b - 1 - row.start) + m.charWidth - baseX(m, a - row.start)}
-            height={g.strandsBottom - ROW.padTop}
+            height={g.strandsBottom - row.sizes.padTop}
           />
         );
       })}
@@ -1505,6 +1563,8 @@ function SiteHighlight({ site, row, m, g, seqLen }: { site: CutSite; row: Row; m
 function PrimerMark(props: {
   piece: { index: number; start: number; end: number; lane: number };
   primer: Primer;
+  /** Every base of the primer, placed over the sequence by the aligner. */
+  placement: PrimerPlacement;
   row: Row;
   m: Metrics;
   seqLen: number;
@@ -1513,29 +1573,53 @@ function PrimerMark(props: {
   active: boolean;
   onHover: (index: number | null) => void;
 }) {
-  const { piece, primer, row, m, seqLen, fontSize, y, active, onHover } = props;
+  const { piece, primer, placement, row, m, seqLen, fontSize, y, active, onHover } = props;
   const forward = primer.strand === "forward";
-  const tail = primerTail(primer);
-  const stats = primerStats(primer.sequence, primer.end - primer.start);
+  const tailLength = primer.sequence.length - placement.annealBases;
+  const stats = primerStats(primer.sequence, placement.annealBases);
+  const mismatches = placement.bases.filter((b) => b.raised && !b.tail && !b.insert).length;
 
-  // The letters this row shows, in runs of annealing or tail bases.
-  const runs: { x: number; text: string; tail: boolean; next: number }[] = [];
-  for (let pos = piece.start; pos < piece.end; pos++) {
-    const here = primerBaseAt(primer, pos, seqLen);
+  /** This row's share of a stretch the primer covers, or null when it falls outside. */
+  const inRow = (from: number, to: number): [number, number] | null => {
+    for (const shift of [0, -seqLen, seqLen]) {
+      const a = Math.max(from + shift, piece.start);
+      const b = Math.min(to + shift, piece.end);
+      if (a < b) return [a, b];
+    }
+    return null;
+  };
+
+  // The letters this row shows, in runs that share a level and run on along
+  // the DNA. Insertions have no bases of their own to sit over, so each lot
+  // keeps to itself and is drawn over the join it hangs from.
+  const runs: { pos: number; text: string; raised: boolean; insert: boolean; next: number }[] = [];
+  for (const base of placement.bases) {
+    const here = inRow(base.pos, base.pos + 1);
     if (!here) continue;
+    const pos = here[0];
     const last = runs[runs.length - 1];
-    if (last && last.tail === here.tail && last.next === pos) { last.text += here.base; last.next = pos + 1; } else {
-      runs.push({ x: baseX(m, pos - row.start), text: here.base, tail: here.tail, next: pos + 1 });
+    const joins = last && last.raised === base.raised && !last.insert && !base.insert && last.next === pos;
+    if (joins) {
+      last.text += base.base;
+      last.next = pos + 1;
+    } else if (last && base.insert && last.insert && last.pos === pos) {
+      last.text += base.base;
+    } else {
+      runs.push({ pos, text: base.base, raised: base.raised, insert: base.insert, next: pos + 1 });
     }
   }
   if (!runs.length) return null;
 
-  // The tail sits one step further from the DNA than the rest.
+  // Anything that does not pair sits one step further from the DNA than the rest.
   const step = forward ? -row.primerTailOffset : row.primerTailOffset;
-  const levelOf = (isTail: boolean) => (isTail ? y + step : y);
   const top = (baseline: number) => baseline - fontSize * 0.92;
   const bottom = (baseline: number) => baseline + fontSize * 0.26;
-  const boxes = runs.map((run) => ({ ...run, x1: run.x + run.text.length * m.charWidth, baseline: levelOf(run.tail) }));
+  const boxes = runs.map((run) => {
+    const width = run.text.length * m.charWidth;
+    // An insertion is centred on the join; everything else starts at its base.
+    const x = baseX(m, run.pos - row.start) - (run.insert ? width / 2 : 0);
+    return { ...run, x, x1: x + width, baseline: run.raised ? y + step : y };
+  });
 
   // The 3′ end gets the point, in the row that holds it.
   const threePrime = forward ? primer.end : primer.start;
@@ -1551,13 +1635,14 @@ function PrimerMark(props: {
       ? `M ${box.x} ${t} H ${box.x1} L ${box.x1 + point} ${mid} L ${box.x1} ${b} H ${box.x} Z`
       : `M ${box.x1} ${t} H ${box.x} L ${box.x - point} ${mid} L ${box.x} ${b} H ${box.x1} Z`;
   };
-  // The run that carries the point: the last one for a forward primer, the first for a reverse one.
+  // The run that carries the point: the last one for a forward primer, the
+  // first for a reverse one. The 3′ end always pairs, so it is never a raised run.
   const pointedIndex = forward ? boxes.length - 1 : 0;
 
   const left = boxes[0].x;
   const right = boxes[boxes.length - 1].x1;
   const nameBaseline = forward ? top(y + step) - 4 : bottom(y + step) + 11;
-  const label = `${primer.name}${tail ? ` (+${tail.length} nt 5′)` : ""}`;
+  const label = `${primer.name}${tailLength ? ` (+${tailLength} nt 5′)` : ""}`;
 
   return (
     <g
@@ -1567,8 +1652,10 @@ function PrimerMark(props: {
       onPointerLeave={() => onHover(null)}
     >
       <title>
-        {`${primer.name} · ${primer.sequence.length} nt${tail ? `, ${tail.length} nt 5′ tail` : ""} · ${forward ? "forward" : "reverse"}` +
-          `${stats.tm != null ? ` · Tm ${stats.tm} °C` : ""} · ${formatBp(primer.start + 1)}..${formatBp(primer.end > seqLen ? primer.end - seqLen : primer.end)}`}
+        {`${primer.name} · ${primer.sequence.length} nt${tailLength ? `, ${tailLength} nt 5′ tail` : ""} · ${forward ? "forward" : "reverse"}` +
+          `${stats.tm != null ? ` · Tm ${stats.tm} °C` : ""} · ${formatBp(primer.start + 1)}..${formatBp(primer.end > seqLen ? primer.end - seqLen : primer.end)}` +
+          `${mismatches ? ` · ${mismatches} mismatch${mismatches > 1 ? "es" : ""}` : ""}` +
+          `${placement.gaps.length ? ` · ${placement.gaps.map((g) => formatBp(g.end - g.start)).join(", ")} bp skipped` : ""}`}
       </title>
       <rect
         className="seq-primer-hit"
@@ -1577,11 +1664,20 @@ function PrimerMark(props: {
         width={right - left + 2 * point + 4}
         height={Math.abs(step) + fontSize + 24}
       />
-      {/* The bend where the tail steps away from the DNA, drawn under the strips. */}
+      {/* The line across template the primer skips, joining the parts that anneal. */}
+      {placement.gaps.map((gap, i) => {
+        const here = inRow(gap.start, gap.end);
+        if (!here) return null;
+        const x0 = baseX(m, here[0] - row.start);
+        const x1 = baseX(m, here[1] - row.start);
+        const mid = (top(y) + bottom(y)) / 2;
+        return <line key={`gap${i}`} className="seq-primer-gap" x1={x0} x2={x1} y1={mid} y2={mid} />;
+      })}
+      {/* The bend where a run steps away from the DNA, drawn under the strips. */}
       {boxes.map((box, i) => {
         const next = boxes[i + 1];
-        if (!next || next.tail === box.tail) return null;
-        const a = box.tail ? box : next;
+        if (!next || next.raised === box.raised || box.insert || next.insert) return null;
+        const a = box.raised ? box : next;
         const t0 = top(box.baseline);
         const b0 = bottom(box.baseline);
         const t1 = top(next.baseline);
@@ -1592,17 +1688,21 @@ function PrimerMark(props: {
             key={`bend${i}`}
             className="seq-primer-bend"
             d={`M ${x - m.charWidth * 0.6} ${t0} L ${x + m.charWidth * 0.6} ${t1} L ${x + m.charWidth * 0.6} ${b1} L ${x - m.charWidth * 0.6} ${b0} Z`}
-            data-tail={a.tail}
+            data-tail={a.raised}
           />
         );
       })}
       {boxes.map((box, i) => (
-        <path key={`strip${i}`} className={`seq-primer-strip${box.tail ? " tail" : ""}`} d={strip(box, i === pointedIndex)} />
+        <path
+          key={`strip${i}`}
+          className={`seq-primer-strip${box.raised ? " raised" : ""}`}
+          d={strip(box, i === pointedIndex)}
+        />
       ))}
       {boxes.map((box, i) => (
         <text
           key={`text${i}`}
-          className={`seq-primer-bases${box.tail ? " tail" : ""}`}
+          className={`seq-primer-bases${box.raised ? " raised" : ""}`}
           style={{ fontSize }}
           x={box.x}
           y={box.baseline}
@@ -1612,7 +1712,13 @@ function PrimerMark(props: {
           {box.text}
         </text>
       ))}
-      <text className="seq-primer-label" x={forward ? left : right} y={nameBaseline} textAnchor={forward ? "start" : "end"}>
+      <text
+        className="seq-primer-label"
+        style={{ fontSize: row.sizes.labelFont }}
+        x={forward ? left : right}
+        y={nameBaseline}
+        textAnchor={forward ? "start" : "end"}
+      >
         {label}
       </text>
     </g>

@@ -52,6 +52,6 @@ describe("reopening a file that has primers", () => {
     const { container } = renderInDoc(<SequenceView />);
     const names = [...container.querySelectorAll(".seq-primer-label")].map((l) => l.textContent);
     expect(names).toEqual(["Coa4-fwd (+12 nt 5′)", "Coa4-rev (+12 nt 5′)"]);
-    expect(container.querySelectorAll(".seq-primer-bases.tail").length).toBe(2);
+    expect(container.querySelectorAll(".seq-primer-bases.raised").length).toBe(2);
   });
 });

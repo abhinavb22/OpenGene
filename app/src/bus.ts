@@ -33,6 +33,12 @@ export interface BusEvents {
   "features-window-ready": null;
   /** Features window → main: a feature was clicked. */
   "feature-clicked": number;
+  /** Features window → main: open the dialog to edit a feature (or add one with -1). */
+  "feature-edit": number;
+  /** Features window → main: copy a feature, so the copy can be moved or renamed. */
+  "feature-duplicate": number;
+  /** Features window → main: remove a feature. */
+  "feature-delete": number;
   /** Main → Primers window: what to show. */
   "primers-state": PrimersState;
   /** Primers window → main: the window has opened and wants the state. */

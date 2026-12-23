@@ -142,16 +142,22 @@ export interface Row {
    * (strands, lanes, strips) sits this far down.
    */
   sitesHeight: number;
+  /** The row's heights and label sizes, scaled to the sequence text size. */
+  sizes: RowSizes;
 }
 
-/** Height of one line of restriction-site labels. */
+/** Height of one line of restriction-site labels, at the reference text size. */
 export const SITE_LANE = 13;
 
+/**
+ * The fixed heights below, and the label text sizes, at the reference size of
+ * 13 px. Everything in a row is drawn from these.
+ */
 export const ROW = {
   padTop: 6,
   strandHeight: 18,
   rulerHeight: 12,
-  laneHeight: 20,
+  laneHeight: 18,
   /** A CDS's protein above its bar: codon numbers, a ruler and the amino-acid letters. */
   aminoAcidHeight: 27,
   stripHeight: 18,
@@ -160,6 +166,55 @@ export const ROW = {
   lanePad: 4,
   padBottom: 12,
 };
+
+/** Label text sizes at the reference size, in px. */
+export const LABEL_SIZE = { label: 14, small: 11, tiny: 9 };
+
+export interface RowSizes {
+  padTop: number;
+  rulerHeight: number;
+  laneHeight: number;
+  aminoAcidHeight: number;
+  stripHeight: number;
+  primerNameHeight: number;
+  lanePad: number;
+  padBottom: number;
+  /** Height of one line of restriction-site labels. */
+  siteLane: number;
+  /** Feature, enzyme and primer names. */
+  labelFont: number;
+  /** Onward-reading labels and the like. */
+  smallFont: number;
+  /** Codon numbers under a protein ruler. */
+  tinyFont: number;
+  /** How much bigger than the reference everything in the row is drawn. */
+  scale: number;
+}
+
+/**
+ * Every fixed height and label size in a row, scaled to the sequence text
+ * size, so zooming grows the features, proteins, enzymes and primers along
+ * with the bases rather than leaving them behind.
+ */
+export function rowSizes(fontSize: number = FONT_SIZE.default): RowSizes {
+  const scale = Math.min(FONT_SIZE.max, Math.max(FONT_SIZE.min, fontSize)) / FONT_SIZE.default;
+  const at = (value: number, least: number) => Math.max(least, Math.round(value * scale));
+  return {
+    padTop: at(ROW.padTop, 3),
+    rulerHeight: at(ROW.rulerHeight, 8),
+    laneHeight: at(ROW.laneHeight, 11),
+    aminoAcidHeight: at(ROW.aminoAcidHeight, 18),
+    stripHeight: at(ROW.stripHeight, 11),
+    primerNameHeight: at(ROW.primerNameHeight, 9),
+    lanePad: at(ROW.lanePad, 2),
+    padBottom: at(ROW.padBottom, 6),
+    siteLane: at(SITE_LANE, 9),
+    labelFont: at(LABEL_SIZE.label, 9),
+    smallFont: at(LABEL_SIZE.small, 8),
+    tinyFont: at(LABEL_SIZE.tiny, 7),
+    scale,
+  };
+}
 
 export interface RowGeometry {
   /** Height of one strand of bases; grows with the text size. */
@@ -179,12 +234,13 @@ export interface RowGeometry {
 
 /** Vertical positions within a row: top strand, ruler, bottom strand, lanes. */
 export function rowGeometry(showComplement: boolean, fontSize: number = FONT_SIZE.default, traceCount = 0): RowGeometry {
+  const sz = rowSizes(fontSize);
   const strandHeight = Math.max(12, Math.round(fontSize * 1.4)); // 18 at 13 px
   const descent = Math.round(fontSize * 0.38); // baseline sits this far above the strand's bottom
-  const topBaseline = ROW.padTop + strandHeight - descent;
-  const rulerTop = ROW.padTop + strandHeight;
-  const rulerY = rulerTop + ROW.rulerHeight / 2;
-  const bottomTop = rulerTop + ROW.rulerHeight;
+  const topBaseline = sz.padTop + strandHeight - descent;
+  const rulerTop = sz.padTop + strandHeight;
+  const rulerY = rulerTop + sz.rulerHeight / 2;
+  const bottomTop = rulerTop + sz.rulerHeight;
   const bottomBaseline = bottomTop + strandHeight - descent;
   // Traces hang under the strands: one line of bases each, like a strand.
   const tracesTop = bottomTop + (showComplement ? strandHeight : 0);
@@ -197,7 +253,7 @@ export function rowGeometry(showComplement: boolean, fontSize: number = FONT_SIZ
     bottomBaseline,
     tracesTop,
     strandsBottom,
-    lanesTop: strandsBottom + ROW.lanePad,
+    lanesTop: strandsBottom + rowSizes(fontSize).lanePad,
   };
 }
 
@@ -387,10 +443,11 @@ export function buildRows(
   }
 
   const geometry = rowGeometry(showComplement, fontSize, traceCount);
+  const sizes = rowSizes(fontSize);
   // A primer lane holds its name, a line of bases aligned to the sequence,
   // and the step up (or down) to the 5′ tail, which does not anneal.
   const primerTailOffset = Math.round(geometry.strandHeight * 0.55);
-  const primerLaneHeight = ROW.primerNameHeight + geometry.strandHeight + primerTailOffset;
+  const primerLaneHeight = sizes.primerNameHeight + geometry.strandHeight + primerTailOffset;
   const rows: Row[] = [];
   let top = 0;
   const firstLead = Math.max(0, Math.min(lead, basesPerRow - 1));
@@ -425,7 +482,7 @@ export function buildRows(
     let laneBottom = 0;
     laneTranslated.forEach((t) => {
       laneTops.push(laneBottom);
-      laneBottom += ROW.laneHeight + (t ? ROW.aminoAcidHeight : 0);
+      laneBottom += sizes.laneHeight + (t ? sizes.aminoAcidHeight : 0);
     });
 
     const stripsHere: StripPiece[] = [];
@@ -455,11 +512,11 @@ export function buildRows(
 
     // Reverse primers sit right under the bottom strand, above the features.
     const revHeight = primerLaneCount * primerLaneHeight;
-    const primersTop = geometry.strandsBottom + (revHeight ? ROW.lanePad : 0);
-    const lanesShift = revHeight ? revHeight + ROW.lanePad : 0;
+    const primersTop = geometry.strandsBottom + (revHeight ? sizes.lanePad : 0);
+    const lanesShift = revHeight ? revHeight + sizes.lanePad : 0;
 
-    const featuresBottom = geometry.strandsBottom + lanesShift + (laneCount ? ROW.lanePad + laneBottom : 0);
-    const stripsTop = featuresBottom + ROW.lanePad;
+    const featuresBottom = geometry.strandsBottom + lanesShift + (laneCount ? sizes.lanePad + laneBottom : 0);
+    const stripsTop = featuresBottom + sizes.lanePad;
     // Site labels left to right, each on the first line where it fits.
     const siteMarks: { index: number; lane: number }[] = [];
     const laneEnds: number[] = [];
@@ -474,18 +531,18 @@ export function buildRows(
         laneEnds[lane] = x0 + site.width + 8;
         siteMarks.push({ index: site.index, lane });
       });
-    const sitesHeight = laneEnds.length ? laneEnds.length * SITE_LANE + 2 : 0;
+    const sitesHeight = laneEnds.length ? laneEnds.length * sizes.siteLane + 2 : 0;
 
-    const contentBottom = stripLaneCount ? stripsTop + stripLaneCount * ROW.stripHeight : featuresBottom;
+    const contentBottom = stripLaneCount ? stripsTop + stripLaneCount * sizes.stripHeight : featuresBottom;
     const aboveHeight = sitesHeight + topPrimersHeight;
-    const height = aboveHeight + contentBottom + ROW.padBottom;
+    const height = aboveHeight + contentBottom + sizes.padBottom;
     rows.push({
       index, lead: index === 0 ? firstLead : 0, start, end, top, height,
       pieces: here, gaps: gapsHere, laneCount, laneTops, laneTranslated,
       strips: stripsHere, stripsTop,
       primerPieces: primersHere, primersTop,
       topPrimerPieces: topPrimersHere, topPrimersHeight, aboveHeight, primerLaneHeight, primerTailOffset, lanesShift,
-      siteMarks, sitesHeight,
+      siteMarks, sitesHeight, sizes,
     });
     top += height;
     if (seqLen === 0) break;

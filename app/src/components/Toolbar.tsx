@@ -38,7 +38,6 @@ export function Toolbar() {
       {windowKind === "workspace" && <WorkspaceActions />}
       <span className="toolbar-spacer" />
       {windowKind === "workspace" && <WorkflowMenu />}
-      {hasDocs && <TextSize />}
     </header>
   );
 }
