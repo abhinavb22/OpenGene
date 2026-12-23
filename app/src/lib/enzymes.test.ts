@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import sample from "../../dev-fixtures/sample_1.json";
 import reference from "./__fixtures__/biopython_cuts.json";
-import { ENZYME_COUNTS, enzymeGroups, findSites, sitesToShow, type CutSite } from "./enzymes";
+import { ENZYME_COUNTS, enzymeGroups, findSites, siteDiagram, sitesToShow, type CutSite } from "./enzymes";
 import type { SeqRecord, Topology } from "../types";
 
 const record = sample as unknown as SeqRecord;
@@ -48,6 +48,17 @@ describe("restriction sites", () => {
     const msp = enzymeGroups("all").filter((g) => g.names.includes("MspJI"));
     const sites = findSites("TTTTTTTTTTTTTTTTTTCGCGTTTTTTTTTTTTTTTTTT", "linear", msp).get(msp[0])!;
     expect(sites.filter((s) => s.start === 18).map((s) => s.strand).sort()).toEqual([-1, 1]);
+  });
+
+  it("draws the cuts on the site as it lies on the top strand", () => {
+    const only = (name: string, text: string) => {
+      const group = enzymeGroups("all").filter((g) => g.names.includes(name));
+      return siteDiagram(findSites(text, "linear", group).get(group[0])![0]);
+    };
+    expect(only("SpeI", "TTTTTACTAGTTTTTT")).toEqual({ bases: "ACTAGT", cuts: [{ top: 1, bottom: 5 }] });
+    // BsaI, GGTCTC(1/5), read on each strand.
+    expect(only("BsaI", "TTTTTTTTGGTCTCTTTTTTTT")).toEqual({ bases: "GGTCTCNNNNN", cuts: [{ top: 7, bottom: 11 }] });
+    expect(only("BsaI", "TTTTTTTTGAGACCTTTTTTTT")).toEqual({ bases: "NNNNNGAGACC", cuts: [{ top: 0, bottom: 4 }] });
   });
 
   it("shows 45 unique commercial sites on the sample, merging same-site, same-cut enzymes", () => {

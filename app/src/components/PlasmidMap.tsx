@@ -28,8 +28,9 @@ import {
 } from "../lib/seq";
 import { useElementSize, usePinchZoom, useTextWidth } from "../lib/hooks";
 import { FeatureTooltip } from "./FeatureTooltip";
+import { SiteTooltip } from "./SiteTooltip";
 import { useSites } from "./useSites";
-import { cutPosition, siteDescription } from "../lib/enzymes";
+import { cutPosition } from "../lib/enzymes";
 import { PRIMER_COLOR, primerStats, primerTail } from "../lib/primers";
 
 /** Label ids at or above this are restriction sites (id − SITE_ID is the site's index). */
@@ -78,6 +79,7 @@ export function PlasmidMap() {
   const measureInside = useTextWidth(INSIDE_FONT);
   const measureOutside = useTextWidth(OUTSIDE_FONT);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const [hoveredSite, setHoveredSite] = useState<number | null>(null);
   const lastPrimerClick = useRef<{ index: number; at: number } | null>(null);
   const lastFeatureClick = useRef<{ index: number; at: number } | null>(null);
 
@@ -416,8 +418,13 @@ export function PlasmidMap() {
               const position = cutPosition(site) || seqLen;
               const several = sites.filter((s) => s.group === site.group).length > 1;
               return (
-                <g key={k} data-site={k} className={`site-label${several ? "" : " unique"}`}>
-                  <title>{siteDescription(site, seqLen)}</title>
+                <g
+                  key={k}
+                  data-site={k}
+                  className={`site-label${several ? "" : " unique"}`}
+                  onPointerEnter={() => !drag.current && setHoveredSite(k)}
+                  onPointerLeave={() => setHoveredSite(null)}
+                >
                   <line className="site-cut" x1={m0.x} y1={m0.y} x2={m1.x} y2={m1.y} />
                   {l && (
                     <>
@@ -539,6 +546,9 @@ export function PlasmidMap() {
         </svg>
       )}
       {hovered && pointer && <FeatureTooltip feature={hovered} seqLen={seqLen} x={pointer.x} y={pointer.y} />}
+      {hoveredSite != null && sites[hoveredSite] && pointer && (
+        <SiteTooltip site={sites[hoveredSite]} seqLen={seqLen} x={pointer.x} y={pointer.y} />
+      )}
       </div>
     </div>
   );

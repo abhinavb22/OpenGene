@@ -31,9 +31,10 @@ import { useElementSize, useTextWidth } from "../lib/hooks";
 import type { Feature, Primer, Selection } from "../types";
 import type { Range } from "../lib/edit";
 import { FeatureTooltip } from "./FeatureTooltip";
+import { SiteTooltip } from "./SiteTooltip";
 import { useSites } from "./useSites";
 import { primerPlacement, primerStats, type PrimerPlacement } from "../lib/primers";
-import { cutPosition, siteDescription, type CutSite } from "../lib/enzymes";
+import { cutPosition, cutsAt, type CutSite } from "../lib/enzymes";
 import { OverviewStrip } from "./OverviewStrip";
 import { strandEnds, type StrandEnds } from "../lib/digest";
 import { findHits, type SearchHit } from "../lib/search";
@@ -556,6 +557,8 @@ export function SequenceView() {
           sequence={sequence}
           codon={hoverCodon}
           feature={hovered}
+          site={hoveredSite != null ? (sites[hoveredSite] ?? null) : null}
+          siteExtent={hoveredSite != null && sites[hoveredSite] ? siteExtent(sites[hoveredSite], hoveredSite, rows, metrics) : null}
         />
       </div>
       <OverviewStrip viewport={viewport} onGoTo={goTo} />
@@ -597,7 +600,7 @@ interface Point {
 
 /**
  * Everything that follows the pointer: the base pair under it, its position,
- * and the codon and feature tooltips. It keeps the pointer to itself, so moving
+ * and the codon, feature and enzyme tooltips. It keeps the pointer to itself, so moving
  * the mouse redraws this and not the rows.
  */
 function HoverLayer(props: {
@@ -610,8 +613,11 @@ function HoverLayer(props: {
   sequence: string;
   codon: HoveredCodon | null;
   feature: Feature | null;
+  site: CutSite | null;
+  /** The x range of the hovered site, which its tooltip keeps clear of. */
+  siteExtent: { left: number; right: number } | null;
 }) {
-  const { moveRef, rows, geometry, sequence, codon, feature } = props;
+  const { moveRef, rows, geometry, sequence, codon, feature, site } = props;
   const [pointer, setPointer] = useState<Point | null>(null);
   useEffect(() => {
     moveRef.current = setPointer;
@@ -621,6 +627,7 @@ function HoverLayer(props: {
   if (!pointer || !rows.length) return null;
   const { x } = pointer;
   const y = pointer.y + props.scrollTop;
+  if (site) return <SiteTooltip site={site} seqLen={sequence.length} x={x} y={y} avoid={props.siteExtent} />;
   if (codon) return <CodonTooltip hovered={codon} sequence={sequence} x={x} y={y} />;
   if (feature) return <FeatureTooltip feature={feature} seqLen={sequence.length} x={x} y={y} />;
 
@@ -1226,6 +1233,11 @@ function SequenceRow(p: RowProps) {
             </g>
           );
         })}
+
+        {/* Last, so the cut runs over the letters and the ruler. */}
+        {p.hoveredSite != null && p.sites[p.hoveredSite] && (
+          <SiteCutLine site={p.sites[p.hoveredSite]} row={row} m={m} g={g} seqLen={p.seqLen} fontSize={p.fontSize} />
+        )}
       </g>
     </svg>
   );
@@ -1553,7 +1565,6 @@ function SiteMarks(props: {
             onPointerEnter={() => onHover(index)}
             onPointerLeave={() => onHover(null)}
           >
-            <title>{siteDescription(site, seqLen)}</title>
             <line x1={lx} x2={lx} y1={y + 2} y2={row.aboveHeight + row.sizes.padTop} />
             <text x={lx + 2} y={y} style={{ fontSize: row.sizes.labelFont }}>
               {site.group.names[0]}
@@ -1593,6 +1604,44 @@ function SiteHighlight({ site, row, m, g, seqLen }: { site: CutSite; row: Row; m
       })}
     </>
   );
+}
+
+/** The x range of a site and its cuts, in the row that carries its name. */
+function siteExtent(site: CutSite, index: number, rows: Row[], metrics: Metrics): { left: number; right: number } | null {
+  const row = rows.find((r) => r.siteMarks.some((mark) => mark.index === index));
+  if (!row) return null;
+  const edges = [site.start, site.end, ...cutsAt(site.group, site.start, site.strand).flatMap((c) => [c.top, c.bottom])];
+  const m = rowMetrics(metrics, row);
+  const x = (b: number) => boundaryX(m, Math.max(row.start, Math.min(b, row.end)) - row.start);
+  return { left: x(Math.min(...edges)), right: x(Math.max(...edges)) };
+}
+
+/**
+ * How the hovered enzyme cuts: down through the top strand, along between the
+ * strands, and down through the bottom one. A cut that runs over the end of a
+ * row, or across the origin, carries on in the row where it continues.
+ */
+function SiteCutLine(props: { site: CutSite; row: Row; m: Metrics; g: RowGeometry; seqLen: number; fontSize: number }) {
+  const { site, row, m, g, seqLen, fontSize } = props;
+  // From the top of the upper letters to the foot of the lower ones; the
+  // line's square ends carry it just past them.
+  const from = g.topBaseline - 0.72 * fontSize;
+  const to = g.tracesTop > g.bottomTop ? g.bottomBaseline : g.rulerY;
+  const inRow = (b: number) => b >= row.start && b <= row.end;
+  const x = (b: number) => boundaryX(m, b - row.start);
+  const parts: string[] = [];
+  for (const cut of cutsAt(site.group, site.start, site.strand)) {
+    for (const shift of [-seqLen, 0, seqLen]) {
+      const top = cut.top + shift;
+      const bottom = cut.bottom + shift;
+      const a = Math.max(Math.min(top, bottom), row.start);
+      const b = Math.min(Math.max(top, bottom), row.end);
+      if (inRow(top)) parts.push(`M ${x(top)} ${from} V ${g.rulerY}`);
+      if (b > a) parts.push(`M ${x(a)} ${g.rulerY} H ${x(b)}`);
+      if (inRow(bottom)) parts.push(`M ${x(bottom)} ${g.rulerY} V ${to}`);
+    }
+  }
+  return parts.length ? <path className="seq-site-cut-line" d={parts.join(" ")} /> : null;
 }
 
 /**

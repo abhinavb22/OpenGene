@@ -7,7 +7,6 @@ import { reverseComplement } from "./seq";
 
 type Row = [string, string, number | null, number | null, number | null, number | null, string];
 
-export const SUPPLIERS: Record<string, string> = rebase.suppliers;
 export const REBASE_SOURCE: string = rebase.source;
 
 /**
@@ -22,8 +21,6 @@ export interface EnzymeGroup {
   fst3: number | null;
   scd5: number | null;
   scd3: number | null;
-  /** Supplier codes of any member. */
-  suppliers: string;
   palindromic: boolean;
 }
 
@@ -49,7 +46,7 @@ function buildGroups(set: EnzymeSet): EnzymeGroup[] {
     let entry = byKey.get(key);
     if (!entry) {
       entry = {
-        group: { names: [], site, size: site.length, fst5, fst3, scd5, scd3, suppliers: "", palindromic: reverseComplement(site) === site },
+        group: { names: [], site, size: site.length, fst5, fst3, scd5, scd3, palindromic: reverseComplement(site) === site },
         members: [],
       };
       byKey.set(key, entry);
@@ -59,7 +56,6 @@ function buildGroups(set: EnzymeSet): EnzymeGroup[] {
   return [...byKey.values()].map(({ group, members }) => {
     members.sort((a, b) => b.suppliers.length - a.suppliers.length || a.name.localeCompare(b.name));
     group.names = members.map((m) => m.name);
-    group.suppliers = [...new Set(members.flatMap((m) => m.suppliers.split("")))].sort().join("");
     return group;
   });
 }
@@ -99,7 +95,7 @@ function wrap(boundary: number, seqLen: number): number {
 }
 
 /** Cut boundaries for a site at `start`, before wrapping. */
-function cutsAt(g: EnzymeGroup, start: number, strand: 1 | -1): { top: number; bottom: number }[] {
+export function cutsAt(g: EnzymeGroup, start: number, strand: 1 | -1): { top: number; bottom: number }[] {
   const pairs: [number | null, number | null][] = [
     [g.fst5, g.fst3],
     [g.scd5, g.scd3],
@@ -173,14 +169,25 @@ export function cutPosition(site: CutSite): number {
   return site.cuts.length ? site.cuts[0].top : site.start;
 }
 
-/** The enzyme's name as shown, and how many sites it has here (for tooltips). */
-export function siteDescription(site: CutSite, seqLen: number): string {
+/** Where a site is cut, in words. */
+export function cutsAfter(site: CutSite, seqLen: number): string {
+  if (!site.cuts.length) return "Cut position not known";
+  return `Cuts after ${site.cuts.map((c) => (c.top === 0 ? seqLen : c.top)).join(" and ")}`;
+}
+
+/**
+ * The recognition site as it lies on the top strand, padded with N out to any
+ * cut beyond it. Cuts are boundaries counted from the first base of `bases`.
+ */
+export function siteDiagram(site: CutSite): { bases: string; cuts: { top: number; bottom: number }[] } {
   const g = site.group;
-  const lines = [`${g.names[0]} · ${g.site}`];
-  if (site.cuts.length) lines.push(`Cuts after ${site.cuts.map((c) => (c.top === 0 ? seqLen : c.top)).join(" and ")}`);
-  else lines.push("Cut position not known");
-  if (g.names.length > 1) lines.push(`Same site and cut: ${g.names.slice(1, 8).join(", ")}${g.names.length > 8 ? "…" : ""}`);
-  const sellers = g.suppliers.split("").filter(Boolean).map((c) => SUPPLIERS[c] ?? c);
-  lines.push(sellers.length ? `Sold by ${sellers.slice(0, 4).join(", ")}${sellers.length > 4 ? ` and ${sellers.length - 4} more` : ""}` : "Not sold commercially");
-  return lines.join("\n");
+  const cuts = cutsAt(g, 0, site.strand);
+  const edges = cuts.flatMap((c) => [c.top, c.bottom]);
+  const before = Math.max(0, -Math.min(0, ...edges));
+  const after = Math.max(g.size, ...edges) - g.size;
+  const read = site.strand === 1 ? g.site : reverseComplement(g.site);
+  return {
+    bases: "N".repeat(before) + read + "N".repeat(after),
+    cuts: cuts.map((c) => ({ top: c.top + before, bottom: c.bottom + before })),
+  };
 }

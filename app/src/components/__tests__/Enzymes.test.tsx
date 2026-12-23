@@ -36,14 +36,31 @@ describe("restriction sites in the views", () => {
     expect(labels).toHaveLength(45);
     const ecoRV = labels.find((l) => l.querySelector(".site-name")!.textContent === "EcoRV")!;
     expect(ecoRV.querySelector(".site-position")!.textContent).toMatch(/^ \([\d,]+\)$/);
-    expect(ecoRV.querySelector("title")!.textContent).toContain("GATATC");
     expect(ecoRV.getAttribute("class")).toContain("unique");
+
+    // Hovering it draws the site on both strands.
+    fireEvent.pointerMove(container.querySelector("svg.plasmid-map")!, { clientX: 900, clientY: 100 });
+    fireEvent.pointerEnter(ecoRV);
+    expect(container.querySelector(".site-tooltip")!.textContent).toContain("GATATC");
+    fireEvent.pointerLeave(ecoRV);
+    expect(container.querySelector(".site-tooltip")).toBeNull();
 
     // Clicking a name selects its recognition site (6 bp for EcoRV).
     fireEvent.pointerDown(ecoRV.querySelector("text")!, { button: 0, clientX: 900, clientY: 100 });
     fireEvent.pointerUp(container.querySelector("svg.plasmid-map")!, { clientX: 900, clientY: 100 });
     const sel = doc.getState().selection!;
     expect(record.sequence.slice(sel.start, sel.end)).toBe("GATATC");
+  });
+
+  it("the sequence view draws how the hovered enzyme cuts", () => {
+    openTestDoc(record);
+    const { container } = renderInDoc(<SequenceView />);
+    const site = container.querySelector(".seq-site")!;
+    fireEvent.pointerMove(site, { clientX: 300, clientY: 100 });
+    fireEvent.pointerEnter(site);
+    expect(container.querySelector(".site-tooltip")!.textContent).toContain("Cuts after");
+    expect(container.querySelector(".seq-site-cut-line")).not.toBeNull();
+    expect(container.querySelector(".position-tooltip")).toBeNull();
   });
 
   it("the sequence view labels each site above its row and draws its cut", () => {

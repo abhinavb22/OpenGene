@@ -677,3 +677,10 @@ not redraw the sequence.
 own icon and settings, beside the installed OpenGene. `scripts/release.sh` raises
 the version and pushes it; GitHub Actions builds the installers, and installed
 copies offer the update when they next start.
+
+## Enzyme cuts on hover
+
+Hovering over a restriction enzyme, on either map or in the sequence, draws its
+recognition site on both strands with a triangle at each cut, and the position
+it cuts after. In the sequence, a blue line also traces the cut through both
+strands.

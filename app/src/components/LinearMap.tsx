@@ -5,8 +5,9 @@ import { featureArcs, featureColor, featureGaps, formatBp, isDirectional, textCo
 import { LINEAR, bandPath, packLabelRows, posAtX, xOfPos, type LabelWant } from "../lib/linearLayout";
 import { useElementSize, usePinchZoom, useTextWidth } from "../lib/hooks";
 import { FeatureTooltip } from "./FeatureTooltip";
+import { SiteTooltip } from "./SiteTooltip";
 import { useSites } from "./useSites";
-import { cutPosition, siteDescription } from "../lib/enzymes";
+import { cutPosition } from "../lib/enzymes";
 import { PRIMER_COLOR, primerStats, primerTail } from "../lib/primers";
 
 /** Label ids at or above this are restriction sites (id − SITE_ID is the site's index). */
@@ -37,6 +38,7 @@ export function LinearMap() {
   const measureLabel = useTextWidth(LABEL_FONT);
   const measureSite = useTextWidth(SITE_FONT);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const [hoveredSite, setHoveredSite] = useState<number | null>(null);
   const lastPrimerClick = useRef<{ index: number; at: number } | null>(null);
   const lastFeatureClick = useRef<{ index: number; at: number } | null>(null);
 
@@ -324,8 +326,13 @@ export function LinearMap() {
                 const several = sites.filter((s) => s.group === site.group).length > 1;
                 const y = layout.belowRowY(l.row);
                 return (
-                  <g key={l.id} data-site={k} className={`site-label${several ? "" : " unique"}`}>
-                    <title>{siteDescription(site, seqLen)}</title>
+                  <g
+                    key={l.id}
+                    data-site={k}
+                    className={`site-label${several ? "" : " unique"}`}
+                    onPointerEnter={() => !drag.current && setHoveredSite(k)}
+                    onPointerLeave={() => setHoveredSite(null)}
+                  >
                     <line className="site-cut" x1={l.anchorX} x2={l.anchorX} y1={layout.backboneY - layout.clear} y2={layout.backboneY + layout.clear} />
                     <polyline points={leader(l.anchorX, layout.backboneY + layout.clear, l.left, l.width, y - 7)} />
                     <text className="linear-label" x={l.left} y={y} dy="0.35em">
@@ -482,6 +489,9 @@ export function LinearMap() {
         </svg>
       )}
       {hovered && pointer && <FeatureTooltip feature={hovered} seqLen={seqLen} x={pointer.x} y={pointer.y} />}
+      {hoveredSite != null && sites[hoveredSite] && pointer && (
+        <SiteTooltip site={sites[hoveredSite]} seqLen={seqLen} x={pointer.x} y={pointer.y} />
+      )}
       </div>
     </div>
   );

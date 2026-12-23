@@ -411,6 +411,20 @@ body,
   font-size: 12px;
 }
 
+.site-tooltip {
+  width: max-content;
+  max-width: none;
+}
+.site-diagram {
+  display: block;
+  font-family: var(--mono);
+  font-size: 14px;
+  fill: var(--text);
+}
+.site-diagram-end {
+  fill: var(--muted);
+}
+
 /* --------------------------------------------------------- status bar */
 
 .statusbar {
@@ -1544,6 +1558,13 @@ input.editable-name:focus {
 }
 .seq-site:hover text {
   fill: var(--accent);
+}
+.seq-site-cut-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: square;
+  pointer-events: none;
 }
 .seq-site-highlight {
   fill: rgba(232, 163, 61, 0.28);
