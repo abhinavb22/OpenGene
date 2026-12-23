@@ -1,0 +1,8 @@
+{
+  "productName": "OpenGene Test",
+  "identifier": "org.opengene.desktop.test",
+  "bundle": {
+    "fileAssociations": [],
+    "icon": ["icons-test/icon.png", "icons-test/icon.icns"]
+  }
+}

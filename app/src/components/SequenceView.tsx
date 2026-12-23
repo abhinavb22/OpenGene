@@ -83,11 +83,10 @@ export function SequenceView() {
       document.removeEventListener("keydown", onKey);
     };
   }, [menu]);
-  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  /** Moves the hover layer; the pointer lives there so the rows are not redrawn as it moves. */
+  const moveHover = useRef<(pointer: Point | null) => void>(() => {});
   /** The amino acid under the pointer, whose codon is highlighted in the DNA. */
   const [hoverCodon, setHoverCodon] = useState<HoveredCodon | null>(null);
-  /** The base the pointer is over, so its position can be read off. */
-  const [hoverBase, setHoverBase] = useState<number | null>(null);
   const measureMono = useTextWidth(MONO);
   const measureLabel = useTextWidth(LABEL_FONT);
 
@@ -317,18 +316,6 @@ export function SequenceView() {
     return bestDistance <= 3 ? best : fallback;
   };
 
-  /** The base (0-based) the pointer is over, or null when it is past the end of a row. */
-  const baseAt = (e: { clientX: number; clientY: number }): number | null => {
-    if (!rows.length) return null;
-    const box = scrollRef.current!.getBoundingClientRect();
-    const y = e.clientY - box.top + scrollRef.current!.scrollTop;
-    const row = rows[rowAtY(rows, Math.max(0, y))];
-    const rm = rowMetrics(metrics, row);
-    const offset = Math.floor((e.clientX - box.left - rm.left) / rm.charWidth);
-    if (offset < 0 || offset >= row.end - row.start) return null;
-    return row.start + offset;
-  };
-
   const positionAt = (e: { clientX: number; clientY: number }): number => {
     const box = scrollRef.current!.getBoundingClientRect();
     const y = e.clientY - box.top + scrollRef.current!.scrollTop;
@@ -376,17 +363,16 @@ export function SequenceView() {
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
-    setPointer({ x: e.clientX - box.left, y: e.clientY - box.top });
     const d = drag.current;
     if (!d) {
-      setHoverBase(baseAt(e));
+      moveHover.current({ x: e.clientX - box.left, y: e.clientY - box.top });
       return;
     }
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) return;
     d.moved = true;
     hover(null);
     setHoverCodon(null);
-    setHoverBase(null);
+    moveHover.current(null);
     const here = positionAt(e);
     if (d.aa) {
       // Dragging along a protein selects whole codons, in reading order.
@@ -512,9 +498,8 @@ export function SequenceView() {
           }
         }}
         onPointerLeave={() => {
-          setPointer(null);
+          moveHover.current(null);
           setHoverCodon(null);
-          setHoverBase(null);
           if (!drag.current) { hover(null); hoverPrimer(null); }
         }}
       >
@@ -562,27 +547,16 @@ export function SequenceView() {
             />
           ))}
         </div>
-        {pointer && hoverBase != null && !hoverCodon && !hovered && (
-          <div
-            className="tooltip position-tooltip"
-            style={{ left: pointer.x + 14, top: pointer.y + 14 + (scrollRef.current?.scrollTop ?? 0) }}
-          >
-            {formatBp(hoverBase + 1)}
-          </div>
-        )}
-        {pointer && hoverCodon ? (
-          <CodonTooltip
-            hovered={hoverCodon}
-            sequence={sequence}
-            x={pointer.x}
-            y={pointer.y + (scrollRef.current?.scrollTop ?? 0)}
-          />
-        ) : (
-          hovered &&
-          pointer && (
-            <FeatureTooltip feature={hovered} seqLen={seqLen} x={pointer.x} y={pointer.y + (scrollRef.current?.scrollTop ?? 0)} />
-          )
-        )}
+        <HoverLayer
+          moveRef={moveHover}
+          rows={rows}
+          metrics={metrics}
+          geometry={geometry}
+          scrollTop={scrollTop}
+          sequence={sequence}
+          codon={hoverCodon}
+          feature={hovered}
+        />
       </div>
       <OverviewStrip viewport={viewport} onGoTo={goTo} />
       {menu && (
@@ -614,6 +588,63 @@ interface HoveredCodon {
   codon: Codon;
   /** Residue number within its protein, from 1. */
   number: number;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * Everything that follows the pointer: the base pair under it, its position,
+ * and the codon and feature tooltips. It keeps the pointer to itself, so moving
+ * the mouse redraws this and not the rows.
+ */
+function HoverLayer(props: {
+  /** Filled in here; call it with the pointer relative to the scroll box, or null when it leaves. */
+  moveRef: { current: (pointer: Point | null) => void };
+  rows: Row[];
+  metrics: Metrics;
+  geometry: RowGeometry;
+  scrollTop: number;
+  sequence: string;
+  codon: HoveredCodon | null;
+  feature: Feature | null;
+}) {
+  const { moveRef, rows, geometry, sequence, codon, feature } = props;
+  const [pointer, setPointer] = useState<Point | null>(null);
+  useEffect(() => {
+    moveRef.current = setPointer;
+    return () => { moveRef.current = () => {}; };
+  }, [moveRef]);
+
+  if (!pointer || !rows.length) return null;
+  const { x } = pointer;
+  const y = pointer.y + props.scrollTop;
+  if (codon) return <CodonTooltip hovered={codon} sequence={sequence} x={x} y={y} />;
+  if (feature) return <FeatureTooltip feature={feature} seqLen={sequence.length} x={x} y={y} />;
+
+  const row = rows[rowAtY(rows, Math.max(0, y))];
+  const m = rowMetrics(props.metrics, row);
+  const offset = Math.floor((x - m.left) / m.charWidth);
+  if (offset < 0 || offset >= row.end - row.start) return null; // past either end of the row
+  const top = row.sizes.padTop;
+  return (
+    <>
+      <div
+        className="seq-hover-base"
+        style={{
+          left: baseX(m, offset),
+          top: row.top + row.aboveHeight + top,
+          width: m.charWidth,
+          height: geometry.strandsBottom - top,
+        }}
+      />
+      <div className="tooltip position-tooltip" style={{ left: x + 14, top: y + 14 }}>
+        {formatBp(row.start + offset + 1)}
+      </div>
+    </>
+  );
 }
 
 function CodonTooltip({ hovered, sequence, x, y }: { hovered: HoveredCodon; sequence: string; x: number; y: number }) {

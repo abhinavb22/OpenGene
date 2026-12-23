@@ -25,15 +25,23 @@ cargo clippy -q --workspace --all-targets
 cargo test -q --workspace
 ```
 
-Build and relaunch the desktop app after anything that touches the interface:
+Build and relaunch the test app after anything that touches the interface:
 
 ```bash
-cd app && npm run tauri build -- --bundles app
-pkill -f "OpenGene.app/Contents/MacOS/opengene"
-open -a "$PWD/target/release/bundle/macos/OpenGene.app"
+scripts/test-build.sh
 ```
 
-Only ever stop OpenGene processes, by that exact pattern.
+It makes "OpenGene Test" (purple icon, own settings, no updater), separate from
+the user's installed `/Applications/OpenGene.app`. Never stop the installed
+one: only ever stop processes matching
+`OpenGene Test.app/Contents/MacOS/opengene`.
+
+Publish a version (public: installed copies are offered it) from a clean,
+committed tree, only when the user asks:
+
+```bash
+scripts/release.sh          # or: minor, major
+```
 
 ## Rules
 

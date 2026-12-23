@@ -3232,6 +3232,14 @@ input.editable-name:focus {
   font-weight: 700;
   text-decoration: underline;
 }
+/* The base pair under the pointer. Lies over the rows, so it must let clicks through. */
+.seq-hover-base {
+  position: absolute;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.12;
+  pointer-events: none;
+}
 .position-tooltip {
   padding: 2px 7px;
   font-family: var(--mono);
