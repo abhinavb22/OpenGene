@@ -628,7 +628,7 @@ File → Save Workspace… (or Save… in the workspace panel) writes one self-c
 ## Primer binding by alignment
 
 A primer is placed by aligning it to the template rather than by looking for
-an exact copy of its last 10 bases. The alignment is ungapped and anchored at
+an exact copy of its last 10 bases. The alignment is anchored at
 the 3′ end: the last 3 bases must pair, because a polymerase will not extend
 from a mismatched 3′ end, and mismatches are allowed anywhere else. Each
 candidate site scores its matching bases less twice its mismatches, and a site
