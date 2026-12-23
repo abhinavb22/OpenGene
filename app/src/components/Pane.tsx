@@ -147,7 +147,7 @@ function EmptyPane({ index }: { index: number }) {
         </div>
       )}
       <p className="muted">
-        {hidden.length > 0 ? "Or drag" : "Drag"} a sequence here from the workspace list, or{" "}
+        {hidden.length > 0 ? "Or drag" : "Drag"} a sequence here from the project space list, or{" "}
         <button className="link-button" onClick={() => void chooseAndAdd()}>
           add a file
         </button>

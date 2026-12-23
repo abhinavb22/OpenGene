@@ -61,11 +61,11 @@ function LigateForm({ docs, ids, close }: { docs: OpenedFile[]; ids: number[]; c
     close();
     const file = { path: "", fileName: `${product.record.name}.gb`, record: product.record, recordCount: 1 };
     // What a ligation makes is usually the point of the whole thing, so in a
-    // workspace it stays as an output rather than going off to its own window.
+    // project space it stays as an output rather than going off to its own window.
     if (windowKind === "workspace") {
       const { addDocument, showNotice, recordManual } = useWorkspace.getState();
       const made = addDocument(file, "final");
-      showNotice(`${product.record.name} added to the workspace`);
+      showNotice(`${product.record.name} added to the project space`);
       const parts = added.map((i) => ids[i]);
       if (parts.every((id) => id !== undefined)) {
         recordManual({ kind: "ligate", inputs: parts, output: made, pick: products.indexOf(product) + 1 });

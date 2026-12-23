@@ -23,7 +23,7 @@ import {
 } from "./lib/sgd";
 import { appSettings, useAppSettings } from "./appSettings";
 import { mergeReads } from "./lib/reads";
-import { WORKSPACE_EXTENSION, WORKSPACE_FORMAT, buildWorkspaceFile, parseWorkspaceFile, primerKey, primerLibrary, remapWorkflow } from "./lib/workspaceFile";
+import { OLD_WORKSPACE_EXTENSION, WORKSPACE_EXTENSION, WORKSPACE_FORMAT, buildWorkspaceFile, isWorkspacePath, parseWorkspaceFile, primerKey, primerLibrary, remapWorkflow } from "./lib/workspaceFile";
 import { primersTsv } from "./lib/primerExport";
 import { loadRepository, repositoryEntry } from "./lib/primerRepository";
 import { runOrder, type Catalogue, type Protocol, type ProtocolRun } from "./lib/protocol";
@@ -42,17 +42,17 @@ export const windowLabel: string = inDesktopApp
 
 /**
  * Two kinds of window: a sequence window shows one sequence on its own; a
- * workspace window holds several, in up to four panes.
+ * project space window holds several, in up to four panes.
  */
 export const windowKind: "sequence" | "workspace" = windowLabel.startsWith("workspace-") ? "workspace" : "sequence";
 
 const SEQUENCE_EXTENSIONS = ["gb", "gbk", "genbank", "gbff", "fa", "fasta", "fna", "fas", "dna", "ab1"];
 export const TRACE_EXTENSIONS = ["ab1"];
 
-/** Open a file into the workspace and show it. Returns false if it could not be read. */
+/** Open a file into the project space and show it. Returns false if it could not be read. */
 export async function openPath(path: string, { quiet = false } = {}): Promise<boolean> {
-  // Dropped, double-clicked or chosen: a workspace file is not a sequence.
-  if (path.toLowerCase().endsWith(`.${WORKSPACE_EXTENSION}`)) {
+  // Dropped, double-clicked or chosen: a project space file is not a sequence.
+  if (isWorkspacePath(path)) {
     await openWorkspacePath(path);
     return true;
   }
@@ -144,7 +144,7 @@ export async function chooseTraceFile(): Promise<OpenedFile | null> {
   }
 }
 
-/** Add files to this workspace window. */
+/** Add files to this project space window. */
 export async function addPaths(paths: string[]): Promise<void> {
   for (const path of paths) await openPath(path);
 }
@@ -154,7 +154,7 @@ export async function addPaths(paths: string[]): Promise<void> {
  * becomes a tab in this window.
  */
 export async function openFiles(paths: string[]): Promise<void> {
-  // Every file becomes a tab of this window, sequence window or workspace alike.
+  // Every file becomes a tab of this window, sequence window or project space alike.
   await addPaths(paths);
 }
 
@@ -225,7 +225,7 @@ export async function saveProtocol(
   }
 }
 
-/** Reads a workflow saved as JSON into a new workflow of this workspace. */
+/** Reads a workflow saved as JSON into a new workflow of this project space. */
 export async function loadProtocol(): Promise<void> {
   const workspace = useWorkspace.getState();
   if (!inDesktopApp) {
@@ -280,28 +280,28 @@ function loadProtocolText(path: string, text: string): void {
   );
 }
 
-/** The file this window's workspace was opened from or last saved to. */
+/** The file this window's project space was opened from or last saved to. */
 let workspaceFilePath: string | null = null;
 
-/** Saves everything in this workspace (sequences, primers, workflows) as one .ogspace file. */
+/** Saves everything in this project space (sequences, primers, workflows) as one .ogp file. */
 export async function saveWorkspace(saveAs = false): Promise<void> {
   const ws = useWorkspace.getState();
   if (!inDesktopApp) {
-    ws.showNotice("Saving a workspace needs the desktop app.");
+    ws.showNotice("Saving a project space needs the desktop app.");
     return;
   }
   const name = ws.windowName ?? defaultWorkspaceName;
-  // Save writes straight to the file this workspace came from or was last saved
-  // to. One opened from an older .json asks once, to become an .ogspace beside it.
-  const legacy = workspaceFilePath !== null && /\.json$/i.test(workspaceFilePath);
+  // Save writes straight to the file this project space came from or was last saved
+  // to. One opened from an older .json or .ogspace asks once, to become an .ogp beside it.
+  const legacy = workspaceFilePath !== null && /\.(json|ogspace)$/i.test(workspaceFilePath);
   const path =
     (!saveAs && !legacy && workspaceFilePath) ||
     (await save({
-      title: "Save workspace",
+      title: "Save project space",
       defaultPath: legacy
-        ? workspaceFilePath!.replace(/\.json$/i, `.${WORKSPACE_EXTENSION}`)
+        ? workspaceFilePath!.replace(/\.(json|ogspace)$/i, `.${WORKSPACE_EXTENSION}`)
         : `${name.replace(/[\\/:*?"<>|]+/g, "_")}.${WORKSPACE_EXTENSION}`,
-      filters: [{ name: "OpenGene workspace", extensions: [WORKSPACE_EXTENSION] }],
+      filters: [{ name: "OpenGene project space", extensions: [WORKSPACE_EXTENSION] }],
     }));
   if (!path) return;
   try {
@@ -316,13 +316,13 @@ export async function saveWorkspace(saveAs = false): Promise<void> {
     });
     const fileName = await invoke<string>("save_text_file", { path, text: JSON.stringify(file, null, 2) });
     workspaceFilePath = path;
-    ws.showNotice(`Saved workspace ${fileName}`);
+    ws.showNotice(`Saved project space ${fileName}`);
   } catch (err) {
     ws.setError(String(err));
   }
 }
 
-/** Saves every primer of the workspace as a tab-separated table (workspace_name_primers.tsv by default). */
+/** Saves every primer of the project space as a tab-separated table (workspace_name_primers.tsv by default). */
 export async function exportPrimersTsv(): Promise<void> {
   const ws = useWorkspace.getState();
   if (!inDesktopApp) {
@@ -383,21 +383,21 @@ export async function exportRepositoryTsv(): Promise<void> {
   }
 }
 
-/** Workspace files opened in this window, so the same one is not opened twice. */
+/** Project space files opened in this window, so the same one is not opened twice. */
 const openedWorkspaces = new Set<string>();
 
-/** Opens a saved workspace file chosen by the user (File → Open Workspace…). */
+/** Opens a saved project space file chosen by the user (File → Open Project Space…). */
 export async function openWorkspace(): Promise<void> {
   const ws = useWorkspace.getState();
   if (!inDesktopApp) {
-    ws.showNotice("Opening a workspace needs the desktop app.");
+    ws.showNotice("Opening a project space needs the desktop app.");
     return;
   }
   const path = (await open({
-    title: "Open workspace",
+    title: "Open project space",
     multiple: false,
-    // Workspaces were .json before they had an extension of their own.
-    filters: [{ name: "OpenGene workspace", extensions: [WORKSPACE_EXTENSION, "json"] }],
+    // Project spaces were .json, then .ogspace, before .ogp.
+    filters: [{ name: "OpenGene project space", extensions: [WORKSPACE_EXTENSION, OLD_WORKSPACE_EXTENSION, "json"] }],
   })) as string | null;
   if (path) await openWorkspacePath(path);
 }
@@ -409,9 +409,9 @@ function windowIsEmpty(): boolean {
 }
 
 /**
- * A workspace file goes into this window only when it is an empty workspace
- * window; otherwise it gets a workspace window of its own. On macOS that is a
- * native tab beside another workspace, but never a tab of a sequence window.
+ * A project space file goes into this window only when it is an empty project space
+ * window; otherwise it gets a project space window of its own. On macOS that is a
+ * native tab beside another project space, but never a tab of a sequence window.
  */
 async function openWorkspacePath(path: string): Promise<void> {
   if (windowKind === "workspace" && windowIsEmpty()) return loadWorkspacePath(path);
@@ -423,13 +423,13 @@ async function openWorkspacePath(path: string): Promise<void> {
   }
 }
 
-/** Reads a saved workspace file into this window: its sequences, primers and workflows. */
+/** Reads a saved project space file into this window: its sequences, primers and workflows. */
 async function loadWorkspacePath(path: string): Promise<void> {
   const ws = useWorkspace.getState();
-  // Forget the record once the workspace has been emptied, so it can be reopened.
+  // Forget the record once the project space has been emptied, so it can be reopened.
   if (useWorkspace.getState().docs.length === 0 && useWorkspace.getState().workflows.length === 0) openedWorkspaces.clear();
   if (openedWorkspaces.has(path)) {
-    ws.showNotice("That workspace is already open.");
+    ws.showNotice("That project space is already open.");
     return;
   }
   try {
@@ -439,7 +439,7 @@ async function loadWorkspacePath(path: string): Promise<void> {
     let newSeqs = 0;
     let newFlows = 0;
     for (const s of file.sequences) {
-      // Already open (opened from this same workspace before): reuse it.
+      // Already open (opened from this same project space before): reuse it.
       const dup = useWorkspace.getState().docs.find((d) => {
         const st = d.store.getState().doc;
         return st.fileName === s.fileName && st.record.name === s.record.name && st.record.sequence === s.record.sequence;
@@ -471,11 +471,11 @@ async function loadWorkspacePath(path: string): Promise<void> {
     after.setWorkspaceView("panes");
     if (file.name && !after.windowName) renameWorkspace(file.name);
     if (newSeqs === 0 && newFlows === 0) {
-      after.showNotice(`${file.name ?? "This workspace"} is already open.`);
+      after.showNotice(`${file.name ?? "This project space"} is already open.`);
       return;
     }
     after.showNotice(
-      `Opened ${file.name ?? "workspace"}: ${newSeqs} sequence${newSeqs === 1 ? "" : "s"}, ` +
+      `Opened ${file.name ?? "project space"}: ${newSeqs} sequence${newSeqs === 1 ? "" : "s"}, ` +
         `${newFlows} workflow${newFlows === 1 ? "" : "s"}`,
     );
   } catch (err) {
@@ -485,7 +485,7 @@ async function loadWorkspacePath(path: string): Promise<void> {
 
 /**
  * Runs a workflow from start to end and puts every sequence it made in the
- * workspace: the intermediates and the end products alike. Running again
+ * project space: the intermediates and the end products alike. Running again
  * replaces what the last run made.
  */
 export function runWorkflow(workflowId: number, protocol: Protocol, run: ProtocolRun): void {
@@ -533,7 +533,7 @@ export function runWorkflow(workflowId: number, protocol: Protocol, run: Protoco
     .showNotice(
       run.cyclic
         ? "These steps feed one another in a loop, so nothing ran."
-        : `Ran ${order.length} step${order.length === 1 ? "" : "s"}: ${added} sequence${added === 1 ? "" : "s"} added to the workspace` +
+        : `Ran ${order.length} step${order.length === 1 ? "" : "s"}: ${added} sequence${added === 1 ? "" : "s"} added to the project space` +
             (failed ? `; ${failed} step${failed === 1 ? "" : "s"} could not run.` : ".") +
             (kept.size ? ` ${kept.size} edited earlier result${kept.size === 1 ? " was" : "s were"} kept.` : ""),
     );
@@ -634,7 +634,7 @@ async function choosePaths(): Promise<string[]> {
     filters: isMac
       ? undefined
       : [
-          { name: "Sequences, workflows and workspaces", extensions: [...SEQUENCE_EXTENSIONS, WORKSPACE_EXTENSION, "json"] },
+          { name: "Sequences, workflows and project spaces", extensions: [...SEQUENCE_EXTENSIONS, WORKSPACE_EXTENSION, OLD_WORKSPACE_EXTENSION, "json"] },
           { name: "Sequence files", extensions: SEQUENCE_EXTENSIONS },
           { name: "All files", extensions: ["*"] },
         ],
@@ -644,8 +644,8 @@ async function choosePaths(): Promise<string[]> {
 
 /**
  * Open…: sequences become tabs of this window, a workflow file becomes a
- * workflow here, and a workspace file opens as its own workspace (here only
- * if this is an empty workspace window).
+ * workflow here, and a project space file opens as its own project space (here only
+ * if this is an empty project space window).
  */
 export async function chooseAndOpen(): Promise<void> {
   if (!inDesktopApp) return openDevSample();
@@ -666,7 +666,7 @@ export async function chooseAndOpen(): Promise<void> {
       })();
       if (format === WORKSPACE_FORMAT) await openWorkspacePath(path);
       else if (format === PROTOCOL_FORMAT) loadProtocolText(path, text);
-      else throw new Error(`${path.split(/[\\/]/).pop()} is not an OpenGene workspace or workflow file.`);
+      else throw new Error(`${path.split(/[\\/]/).pop()} is not an OpenGene project space or workflow file.`);
     } catch (err) {
       useWorkspace.getState().setError(String(err instanceof Error ? err.message : err));
     }
@@ -725,13 +725,13 @@ export async function downloadSequences(
   return written;
 }
 
-/** A workspace's "Add sequences…": into this workspace. */
+/** A project space's "Add sequences…": into this project space. */
 export async function chooseAndAdd(): Promise<void> {
   if (!inDesktopApp) return openDevSample();
   await addPaths(await choosePaths());
 }
 
-// --------------------------------------------------------- Add to Workspace
+// --------------------------------------------------------- Add to Project Space
 
 export interface WorkspaceInfo {
   label: string;
@@ -742,29 +742,29 @@ export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
   return inDesktopApp ? invoke<WorkspaceInfo[]>("list_workspaces") : [];
 }
 
-/** Send a sequence (as it is now, edits included) to an open workspace window. */
+/** Send a sequence (as it is now, edits included) to an open project space window. */
 export async function sendToWorkspace(label: string, doc: OpenedFile): Promise<void> {
   if (inDesktopApp) await invoke("add_to_workspace", { label, doc });
 }
 
-/** Open a new workspace window, by that name, holding this sequence. */
+/** Open a new project space window, by that name, holding this sequence. */
 export async function newWorkspaceWith(doc: OpenedFile, name?: string): Promise<void> {
   if (inDesktopApp) await invoke("new_window", { kind: "workspace", paths: [], docs: [doc], name: name ?? null });
   else window.open(`${location.pathname}#workspace`, "opengene-workspace");
 }
 
 /**
- * Show a sequence OpenGene made itself — a PCR product — as a new tab (from a workspace, in a window of its own). It has no file behind it until it is saved.
+ * Show a sequence OpenGene made itself — a PCR product — as a new tab (from a project space, in a window of its own). It has no file behind it until it is saved.
  */
 export async function openInNewWindow(doc: OpenedFile): Promise<void> {
-  // A sequence window keeps it as another tab; a workspace opens it in a window of its own.
+  // A sequence window keeps it as another tab; a project space opens it in a window of its own.
   if (inDesktopApp && windowKind === "workspace") await invoke("new_window", { kind: "sequence", paths: [], docs: [doc] });
   else useWorkspace.getState().addDocument(doc);
 }
 
 /** Ask before dropping a sequence whose features were changed (there is no Save yet). */
 export async function confirmDiscard(name: string): Promise<boolean> {
-  const message = `${name} has feature changes that are not saved. Remove it from the workspace anyway?`;
+  const message = `${name} has feature changes that are not saved. Remove it from the project space anyway?`;
   if (!inDesktopApp) return window.confirm(message);
   return ask(message, { title: "Remove sequence", kind: "warning", okLabel: "Remove", cancelLabel: "Cancel" });
 }
@@ -786,7 +786,7 @@ export async function connectDesktop(onMenu: (id: string) => void): Promise<() =
   const unlisten = await Promise.all([
     listen<string>("menu", (e) => onMenu(e.payload)),
     listen("files-pending", () => void openPending()),
-    // A sequence window's "Add to Workspace".
+    // A sequence window's "Add to Project Space".
     listen<OpenedFile>("workspace-add", (e) => {
       if (windowKind === "workspace") useWorkspace.getState().addDocument(e.payload);
     }),
@@ -809,10 +809,10 @@ export async function connectDesktop(onMenu: (id: string) => void): Promise<() =
   return () => unlisten.forEach((u) => u());
 }
 
-/** What a workspace window is called before anyone names it. */
-export const defaultWorkspaceName = `Workspace ${windowLabel.replace("workspace-", "")}`;
+/** What a project space window is called before anyone names it. */
+export const defaultWorkspaceName = `Project Space ${windowLabel.replace("workspace-", "")}`;
 
-/** Give this workspace window a name; its title follows at once. */
+/** Give this project space window a name; its title follows at once. */
 export function renameWorkspace(name: string): void {
   useWorkspace.getState().setWindowName(name.trim() || null);
   setWindowTitle(null, useWorkspace.getState().docs.length);

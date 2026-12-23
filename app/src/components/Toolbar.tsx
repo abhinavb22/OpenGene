@@ -4,7 +4,7 @@ import { AddToWorkspace } from "./AddToWorkspace";
 import { READS_FONT_SIZES, useActiveDoc, useActiveDocStore, useWorkspace } from "../store";
 import { FONT_SIZES } from "../lib/sequenceLayout";
 
-/** The window's top bar: things that apply to the whole workspace. */
+/** The window's top bar: things that apply to the whole project space. */
 export function Toolbar() {
   const hasDocs = useWorkspace((s) => s.docs.length > 0);
   return (
@@ -14,7 +14,7 @@ export function Toolbar() {
           className="button icon-button"
           aria-label="Open"
           onClick={() => void chooseAndOpen()}
-          title="Open sequences, a workflow (.json) or a saved workspace (.ogspace)"
+          title="Open sequences, a workflow (.json) or a saved project space (.ogp)"
         >
           <FileIcon>
             <path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />
@@ -25,7 +25,7 @@ export function Toolbar() {
             className="button icon-button"
             aria-label="Save"
             onClick={() => void saveWorkspace()}
-            title="Save every sequence, primer and workflow as one .ogspace file"
+            title="Save every sequence, primer and workflow as one .ogp file"
           >
             <FileIcon>
               <path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />
@@ -90,7 +90,7 @@ function ToolIcon({ id }: { id: string }) {
   );
 }
 
-/** What a workspace can be told to do. Each opens the dialog that does it. */
+/** What a project space can be told to do. Each opens the dialog that does it. */
 const ACTIONS: { id: string; label: string; about: string; open: (open: boolean) => void }[] = [
   {
     id: "pcr",
@@ -112,7 +112,7 @@ const ACTIONS: { id: string; label: string; about: string; open: (open: boolean)
   },
 ];
 
-/** The workspace's actions, each opening its dialog. */
+/** The project space's actions, each opening its dialog. */
 function WorkspaceActions() {
   return (
     <div className="workspace-actions" role="group" aria-label="Cloning actions">

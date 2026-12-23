@@ -179,7 +179,7 @@ export function protocolMarkdown(
       return step ? stepSection(step, protocol, run, numbers, catalogue, printed) : null;
     }),
     "---",
-    "Written by OpenGene from a workflow in a workspace window (Cloning → Workflow).",
+    "Written by OpenGene from a workflow in a project space window (Cloning → Workflow).",
   ]);
 }
 

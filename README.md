@@ -76,7 +76,7 @@ cargo run -p opengene-core --example dump -- sample/YH3VWY_1_sample_1.gbk > app/
 | ⌘⇧D | Digest with restriction enzymes (Cloning → Digest…) |
 | ⌘⇧L | Ligate fragments (Cloning → Ligate…) |
 | ⌘⇧T | Put a Sanger read on the sequence (Features → Add Trace…) |
-| ⌘⇧E | The workflow, in a workspace window (Cloning → Workflow) |
+| ⌘⇧E | The workflow, in a project space window (Cloning → Workflow) |
 | ⌘⇧I | Fetch a gene from a database (File → Import…) |
 | ⌘, | Settings (plasmid layout, step files, Tm calculator) |
 | Double-click a primer | Edit it: name, range, direction, 5′ extra bases |
@@ -98,15 +98,15 @@ There are two kinds of window:
 
 - **Sequence windows** show one sequence. Opening a file (File → Open…, Finder, dropping a file) gives it a
   sequence window of its own; an empty window takes the first file.
-- **Workspace windows** hold several sequences, listed on the right (fold the list away with its tab), in 1–4
+- **Project space windows** hold several sequences, listed on the right (fold the list away with its tab), in 1–4
   panes, never more than two side by side (3 = one tall pane and two stacked, 4 = two by two). Each pane keeps its
   own view, selection and settings; menus and shortcuts act on the pane you clicked last. Click a sequence in the
-  list to show it there, or drag it onto any pane. File → New Workspace (⌘⇧N) opens an empty one.
+  list to show it there, or drag it onto any pane. File → New Project Space (⌘⇧N) opens an empty one.
 
-**Add to Workspace** in a sequence window asks where to send the sequence (with any feature edits): one of the
-open workspaces, or a new one. The menu always holds a box to name a new one, whether or not any are open —
-type a name and press Return. **+ New Workspace** takes whatever is in the box, or names it for you: *New Workspace 1*, then
-*New Workspace 2*, counting past the ones already open. The name becomes the window's title.
+**Add to Project Space** in a sequence window asks where to send the sequence (with any feature edits): one of the
+open project spaces, or a new one. The menu always holds a box to name a new one, whether or not any are open —
+type a name and press Return. **+ New Project Space** takes whatever is in the box, or names it for you: *New Project Space 1*, then
+*New Project Space 2*, counting past the ones already open. The name becomes the window's title.
 
 ### The overview strip
 
@@ -171,7 +171,7 @@ The product list is bundled from NEB's own (`scripts/build_neb_products.py` refr
 
 **Cloning → Simulate PCR…** (⌘⇧M) takes a template and two primers from the sequences open in the window and
 makes the fragment they amplify. Primers are pooled across every sequence in the window, so the oligos can live
-in one file and the template in another — which is what a workspace is for.
+in one file and the template in another — which is what a project space is for.
 
 The product runs from the forward primer's 5′ end rightwards to the reverse primer's, round the origin of a
 plasmid if that is the way they face, and it carries:
@@ -232,10 +232,10 @@ opened up. A linear one gives *n* + 1, the two outer fragments keeping the ends 
 shows its length, the ends it was cut with (`EcoRI, 5′ AATT` / `BamHI, 5′ GATC`, or `blunt`), where it came
 from, and how many features it carries; hovering the ends spells out which strand carries the overhang.
 
-Tick the fragments you want and **Keep** puts them in the workspace beside the sequence they came from, ready to
+Tick the fragments you want and **Keep** puts them in the project space beside the sequence they came from, ready to
 ligate. Each one remembers its ends for as long as the app is open — GenBank has nowhere to write an overhang,
 so saving a fragment and reading it back gives you a plain linear sequence. In a plain sequence window, with no
-workspace to hold them, the fragments open in windows of their own instead.
+project space to hold them, the fragments open in windows of their own instead.
 
 ### Ligating
 
@@ -254,12 +254,12 @@ joined and the `<`/`>` marks dropped. The product opens in a **new sequence wind
 
 ### Workflows
 
-A whole cloning design, as steps that feed one another. A workspace window
+A whole cloning design, as steps that feed one another. A project space window
 keeps its workflows in the list on the right, above its sequences. The box
 there takes a name — leave it empty and the workflow is called *Workflow 1*,
 then *Workflow 2* — and **+ New workflow** starts it. Clicking a workflow shows
 it, double-clicking its name renames it, and clicking a sequence goes back to
-the panes. The workspace's own name stands at the top of the list and is
+the panes. The project space's own name stands at the top of the list and is
 renamed the same way, which retitles the window. **Cloning → Workflow (⌘⇧E)** shows the one being
 worked on, starting the first if there is none. It is the one place the pieces
 join up, so the design can be checked before anything is made at the bench.
@@ -318,7 +318,7 @@ A step whose input failed is marked *waiting* rather than broken, so one
 mistake does not light up the whole workflow, and the bar at the top counts what
 cannot run: `1 step cannot run, and 1 waiting on it`. When everything runs it
 says what the design makes instead — `Runs through: pTest_EcoRI_BamHI_cut
-(406 bp)`. **Open** on any step puts what it made into the workspace as a
+(406 bp)`. **Open** on any step puts what it made into the project space as a
 sequence of its own, to look at properly.
 
 **Save…** writes the whole scheme out as one Markdown page — the same kind of
@@ -592,29 +592,29 @@ A linked read is stored **compact** by default: no `/opengene_read`, and `/openg
 
 In the Sequence tab, ⌘F opens a search bar. It aligns the query to both strands (and across the origin of a circular sequence) and reports the best hits, so near misses are found too: up to 20% of the query may differ (mismatches or small gaps; queries under 10 bases match exactly only). Hits are shaded and the bases that differ are red. ↵ / ⇧↵ step through hits, Esc closes. "restrict to perfect match" keeps only hits with 100% cover and 100% identity. Logic is in `app/src/lib/search.ts`.
 
-## Saving and opening a workspace
+## Saving and opening a project space
 
-File → Save Workspace… (or Save… in the workspace panel) writes one self-contained `.json`: every sequence with its features, primers and linked reads, the primer library, and every workflow with its outputs. File → Open Workspace… (or Open…) reads it back into a workspace window, re-pointing workflows at the reopened sequences. The panel's Primers section lists each primer once, with the sequences it sits on.
+File → Save Project Space… (or Save… in the project space panel) writes one self-contained `.ogp`: every sequence with its features, primers and linked reads, the primer library, and every workflow with its outputs. File → Open Project Space… (or Open…) reads it back into a project space window, re-pointing workflows at the reopened sequences. The panel's Primers section lists each primer once, with the sequences it sits on.
 
 - Cut fragments show their sticky ends in the sequence view: the bottom strand stops short under a single-stranded top, and runs on past the top strand where it carries the overhang.
 
 - Workflow chart runs top to bottom as a tidy tree: each step sits under what feeds it, ligations centre under their parts, and joins are straight lines with one rounded turn.
 
-- Workspace sequences are marked internally as source, generated (made by a step or dialog) or final (what a workflow ends in); a workflow's Sequence step lists only sources. Each workflow card has a + on its right to branch another step off it; the + under a card puts a step in between it and what it feeds.
+- Project space sequences are marked internally as source, generated (made by a step or dialog) or final (what a workflow ends in); a workflow's Sequence step lists only sources. Each workflow card has a + on its right to branch another step off it; the + under a card puts a step in between it and what it feeds.
 
-- The toolbar's workflow icon (⌘⇧E) switches a workspace between two modes. In workflow mode the right pane lists the workflows, with **+ New workflow** and **Open workflow…** under them; click one to show it, double-click its name to rename it. Switching it off brings the sequences list back.
+- The toolbar's workflow icon (⌘⇧E) switches a project space between two modes. In workflow mode the right pane lists the workflows, with **+ New workflow** and **Open workflow…** under them; click one to show it, double-click its name to rename it. Switching it off brings the sequences list back.
 
-- A workspace keeps one **Manual** workflow: every PCR, digest and ligation run from the toolbar dialogs is written into it as a step, hooked onto the sequence it ran on (or onto the step that made it, where a digest fragment is ligated on). It is a record, so it cannot be renamed, edited or re-run — only shown, saved as Markdown, or removed. It starts itself on the first hand-run action and does not take the window off what it was showing.
+- A project space keeps one **Manual** workflow: every PCR, digest and ligation run from the toolbar dialogs is written into it as a step, hooked onto the sequence it ran on (or onto the step that made it, where a digest fragment is ligated on). It is a record, so it cannot be renamed, edited or re-run — only shown, saved as Markdown, or removed. It starts itself on the first hand-run action and does not take the window off what it was showing.
 
-- In a workspace window, a PCR product and a ligation product now stay in the workspace (as *generated* and *final*) instead of opening in a window of their own, the way digest fragments already did. So a hand-run chain — PCR, digest, ligate — keeps every piece in one place, and the Manual workflow hooks each step onto the one that fed it. A plain sequence window has no list to keep them in, so there they still open on their own.
+- In a project space window, a PCR product and a ligation product now stay in the project space (as *generated* and *final*) instead of opening in a window of their own, the way digest fragments already did. So a hand-run chain — PCR, digest, ligate — keeps every piece in one place, and the Manual workflow hooks each step onto the one that fed it. A plain sequence window has no list to keep them in, so there they still open on their own.
 
 - Copy button on each primer card copies the sequence 5′→3′.
-- Primer groups (new-group field, per-card group picker, saved in the workspace file) and an Export TSV button on the primer view: group, name, 5′ overhang, complementary seq, full seq, full Tm, partial Tm; default file name `<workspace>_primers.tsv`.
+- Primer groups (new-group field, per-card group picker, saved in the project space file) and an Export TSV button on the primer view: group, name, 5′ overhang, complementary seq, full seq, full Tm, partial Tm; default file name `<project space>_primers.tsv`.
 - Central primer repository: every primer made in the primer dialog is recorded (name, sequence, target sequence, time) in the app's storage, shared by all windows. The primer TSV gains Created and Target DNA columns, filled from it.
 - Primer repository dialog (Repository button on the primer view): search every primer made in the app and export it as a TSV (`opengene_primer_repository.tsv`).
-- Show All Primers in a workspace shows the primers of every sequence in it (not the last viewed one); the group dropdown on a primer card has "+ New group…".
-- Workspaces save as `.ogspace` files (JSON inside) carrying a `file_protocol_version`. Older `.json` workspaces still open, and the first Save makes an `.ogspace` copy, leaving the `.json` as it was; a file from a newer OpenGene is refused with a message. Double-click or drop an `.ogspace` to open it.
-- Sequence windows and workspace windows never share a tab bar: a workspace opened from (or dropped on) a sequence window gets its own window.
+- Show All Primers in a project space shows the primers of every sequence in it (not the last viewed one); the group dropdown on a primer card has "+ New group…".
+- Project spaces (called workspaces before) save as `.ogp` files (JSON inside) carrying a `file_protocol_version`. Older `.ogspace` and `.json` files still open, and the first Save makes an `.ogp` copy, leaving the old file as it was; a file from a newer OpenGene is refused with a message. Double-click or drop an `.ogp` to open it.
+- Sequence windows and project space windows never share a tab bar: a project space opened from (or dropped on) a sequence window gets its own window.
 - Installers for macOS, Windows and Linux are on the [Releases page](https://github.com/abhinavb22/OpenGene/releases). To publish a new version, raise `version` in `app/src-tauri/tauri.conf.json`, commit, then push a matching tag (`git tag v1.0.1 && git push origin v1.0.1`); GitHub Actions builds and publishes it. Running the Release workflow by hand builds the installers without publishing.
 - The app checks GitHub for a newer release as it starts and offers to install it (Settings → General turns this off, and has Check Now). Updates are signed: the private key is the `TAURI_SIGNING_PRIVATE_KEY` repository secret, and losing it means installed copies can no longer be updated. The Mac App Store build has no updater.
 

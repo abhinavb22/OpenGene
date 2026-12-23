@@ -1,6 +1,6 @@
 // App state in two layers:
 //
-// - The workspace (`useWorkspace`, one for the window): which sequences are
+// - The project space (`useWorkspace`, one for the window): which sequences are
 //   open, which pane shows which, how many panes, the text size, notices.
 // - One store per open sequence (`DocStore`): its view, selection, ORF
 //   settings, dialog. A pane provides its sequence's store to the views
@@ -52,7 +52,7 @@ export interface PendingSequencing {
   already: LinkedRead[];
 }
 
-/** A workspace window shows either its panes of sequences or a workflow. */
+/** A project space window shows either its panes of sequences or a workflow. */
 export type WorkspaceView = "panes" | "flow" | "primers";
 
 /** How wide one base is drawn in the trace view, and the steps its zoom takes. */
@@ -697,7 +697,7 @@ export function useDoc<T>(selector: (s: DocState) => T): T {
   return useStore(useDocStore(), selector);
 }
 
-// --------------------------------------------------------------- workspace
+// --------------------------------------------------------------- project space
 
 export const MAX_PANES = 4;
 
@@ -741,7 +741,7 @@ interface WorkspaceState {
   activePane: number;
   /** The sequence list on the right. */
   sidebarOpen: boolean;
-  /** What this workspace window is called, when it was given a name. */
+  /** What this project space window is called, when it was given a name. */
   windowName: string | null;
   /** Primer groups, in the order made, and the group each primer (by `primerKey`) is in. */
   primerGroups: string[];
@@ -765,7 +765,7 @@ interface WorkspaceState {
   setSequencingImport: (p: PendingSequencing | null) => void;
   /** The Import dialog (File → Import…), which fetches from a database. */
   importDialog: boolean;
-  /** What the workspace window is showing: its panes, or a workflow. */
+  /** What the project space window is showing: its panes, or a workflow. */
   workspaceView: WorkspaceView;
   /** The primer highlighted in the primers view (a `primerKey`). */
   selectedPrimer: string | null;
@@ -812,9 +812,9 @@ export const MANUAL_NAME = "Manual";
 /** One action run from a dialog, as the Manual workflow should remember it. */
 export interface ManualAction {
   kind: Exclude<StepKind, "source">;
-  /** The workspace sequences it took in, in the order it took them. */
+  /** The project space sequences it took in, in the order it took them. */
   inputs: number[];
-  /** What it made, when that joined this workspace rather than a window of its own. */
+  /** What it made, when that joined this project space rather than a window of its own. */
   output?: number;
   /** pcr: the primers, by name. */
   forward?: string;

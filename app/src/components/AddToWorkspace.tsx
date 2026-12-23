@@ -3,21 +3,21 @@ import { listWorkspaces, newWorkspaceWith, sendToWorkspace, type WorkspaceInfo }
 import { activeDocStore, useWorkspace } from "../store";
 
 /**
- * What to call the next new workspace: the first "New Workspace n" that is
+ * What to call the next new project space: the first "New Project Space n" that is
  * not already the name of one that is open.
  */
 export function nextWorkspaceName(open: WorkspaceInfo[]): string {
   // Titles carry what the window holds after an em dash: "My cloning — 2 sequences".
   const taken = new Set(open.map((w) => w.title.split(" — ")[0].trim()));
   for (let n = 1; ; n++) {
-    const name = `New Workspace ${n}`;
+    const name = `New Project Space ${n}`;
     if (!taken.has(name)) return name;
   }
 }
 
 /**
- * A sequence window's "Add to Workspace": always asks where, listing the open
- * workspaces, and holding a box to name a new one however many are already
+ * A sequence window's "Add to Project Space": always asks where, listing the open
+ * project spaces, and holding a box to name a new one however many are already
  * open.
  */
 export function AddToWorkspace() {
@@ -66,17 +66,17 @@ export function AddToWorkspace() {
     setChoices(await listWorkspaces());
   };
 
-  // What a new workspace is called unless the user types something else.
+  // What a new project space is called unless the user types something else.
   const suggestion = nextWorkspaceName(choices ?? []);
   const wanted = () => name.trim() || suggestion;
 
   return (
     <div className="add-to-workspace" ref={box}>
       <button className="button" onClick={() => void onClick()} aria-haspopup="menu" aria-expanded={!!choices}>
-        Add to Workspace
+        Add to Project Space
       </button>
       {choices && (
-        <div className="popover workspace-choices" role="menu" aria-label="Choose a workspace">
+        <div className="popover workspace-choices" role="menu" aria-label="Choose a project space">
           {choices.map((w) => (
             <button key={w.label} role="menuitem" className="menu-item" onClick={() => void addTo(w)}>
               {w.title}
@@ -87,7 +87,7 @@ export function AddToWorkspace() {
             className="workspace-name"
             type="text"
             autoFocus
-            aria-label="Name for a new workspace"
+            aria-label="Name for a new project space"
             placeholder={suggestion}
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -96,7 +96,7 @@ export function AddToWorkspace() {
             }}
           />
           <button role="menuitem" className="menu-item" onClick={() => void addToNew(wanted())}>
-            + New Workspace
+            + New Project Space
           </button>
         </div>
       )}

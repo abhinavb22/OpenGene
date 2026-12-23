@@ -31,10 +31,10 @@ SIMULATE CLONING
 
 CHECK YOUR RESULT
 • Align Sanger traces and sequencing reads to a plasmid and see mismatches
-• Work with several sequences at once in a workspace and save it for later
+• Work with several sequences at once in a project space and save it for later
 
 FETCH GENES
-• Look up a gene in the Saccharomyces Genome Database and add it to your workspace
+• Look up a gene in the Saccharomyces Genome Database and add it to your project space
 
 PRIVATE BY DESIGN
 OpenGene has no account, no ads and no tracking. Your sequences stay on your Mac. The only network requests are the ones you start: a gene lookup, or a melting temperature calculation.

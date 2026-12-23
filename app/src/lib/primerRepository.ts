@@ -1,5 +1,5 @@
 // The central primer repository: every primer made in the app, kept across
-// sessions and workspaces. Pure logic here; the storage is below.
+// sessions and project spaces. Pure logic here; the storage is below.
 
 import type { Primer } from "../types";
 

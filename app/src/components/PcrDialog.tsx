@@ -116,12 +116,12 @@ function PcrDialogForm({ docs, ids, startAt, close }: { docs: OpenedFile[]; ids:
     if (!product) return;
     close();
     const file = { path: "", fileName: `${product.record.name}.gb`, record: product.record, recordCount: 1 };
-    // In a workspace the product stays here, ready for the next step; a plain
+    // In a project space the product stays here, ready for the next step; a plain
     // sequence window has nowhere to keep it, so it opens on its own.
     if (windowKind === "workspace") {
       const { addDocument, showNotice, recordManual } = useWorkspace.getState();
       const made = addDocument(file, "generated");
-      showNotice(`${product.record.name} added to the workspace`);
+      showNotice(`${product.record.name} added to the project space`);
       // The Manual workflow keeps a record of what was run by hand.
       if (ids[templateIndex] !== undefined) {
         recordManual({

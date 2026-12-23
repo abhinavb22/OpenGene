@@ -7,7 +7,7 @@ import { exportPrimersTsv } from "../api";
 import { PrimerRepositoryDialog } from "./PrimerRepositoryDialog";
 import type { LibraryPrimer } from "../lib/workspaceFile";
 
-/** The workspace's primers, one box each: the sequence and what is worth knowing about it. */
+/** The project space's primers, one box each: the sequence and what is worth knowing about it. */
 export function PrimerBoxes() {
   const docs = useWorkspace((s) => s.docs);
   const selected = useWorkspace((s) => s.selectedPrimer);
@@ -41,7 +41,7 @@ export function PrimerBoxes() {
     return (
       <div className="primer-boxes empty">
         <div className="primer-bar">{repoButton}</div>
-        No primers in this workspace yet.
+        No primers in this project space yet.
         {repoOpen && <PrimerRepositoryDialog onClose={() => setRepoOpen(false)} />}
       </div>
     );

@@ -8,7 +8,7 @@ OpenGene is a free, open-source gene viewer, primer designer and cloning simulat
 Nothing. OpenGene has no accounts, no analytics, no advertising, and no tracking, and it does not send crash reports. We do not collect, store, sell or share any personal information.
 
 ## Your files
-The sequences, primers and workspaces you open or create stay on your Mac. OpenGene reads and writes only the files and folders you choose. They are never uploaded to us.
+The sequences, primers and project spaces you open or create stay on your Mac. OpenGene reads and writes only the files and folders you choose. They are never uploaded to us.
 
 ## Settings stored on your Mac
 OpenGene saves a few preferences, such as text size and the folder where fetched sequences are kept, in files on your Mac. This stays on your Mac and is not sent anywhere.

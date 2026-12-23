@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FILE_PROTOCOL_VERSION, buildWorkspaceFile, parseWorkspaceFile, primerLibrary, remapWorkflow } from "./workspaceFile";
+import { FILE_PROTOCOL_VERSION, buildWorkspaceFile, isWorkspacePath, parseWorkspaceFile, primerLibrary, remapWorkflow } from "./workspaceFile";
 import type { SeqRecord } from "../types";
 
 const rec = (name: string, primers: SeqRecord["primers"] = []): SeqRecord => ({
@@ -25,6 +25,9 @@ describe("workspace file", () => {
     const m = remapWorkflow(back.workflows[0], new Map([[3, 10], [4, 11]]));
     expect(m.protocol.steps[0].source).toBe("10");
     expect(m.outputs).toEqual({ s1: 11 });
+  });
+  it("knows its files by .ogp, and by the older .ogspace", () => {
+    expect(["/a/W.ogp", "/a/W.OGP", "/a/W.ogspace", "/a/W.gb"].map(isWorkspacePath)).toEqual([true, true, true, false]);
   });
   it("rejects other files", () => {
     expect(() => parseWorkspaceFile("{}")).toThrow();

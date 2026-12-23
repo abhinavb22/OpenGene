@@ -1,4 +1,4 @@
-// Messages between OpenGene's windows (sequence and workspace windows, and
+// Messages between OpenGene's windows (sequence and project space windows, and
 // the Features window). In the desktop app these are Tauri events; in a plain browser
 // during development a BroadcastChannel between tabs stands in.
 
@@ -47,7 +47,7 @@ export interface BusEvents {
   "primer-clicked": number;
   /** Primers window → main: open the dialog to edit a primer (or add one with -1). */
   "primer-edit": number;
-  /** A sequence or workspace window was focused: it now owns the Features window. */
+  /** A sequence or project space window was focused: it now owns the Features window. */
   "active-window": string;
   /** Any window → all: the Tm calculator settings were changed. */
   "tm-settings": TmSettings;

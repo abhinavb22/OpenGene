@@ -99,7 +99,7 @@ describe("workspace on screen", () => {
         <WorkspacePanel />
       </>,
     );
-    const list = screen.getByRole("list", { name: "Sequences in this workspace" });
+    const list = screen.getByRole("list", { name: "Sequences in this project space" });
     expect(within(list).getAllByRole("listitem").map((li) => li.querySelector(".workspace-item-name")!.textContent)).toEqual([
       "Alpha",
       "Beta",
@@ -115,10 +115,10 @@ describe("workspace on screen", () => {
     expect(container.querySelector(".pane-header strong")!.textContent).toBe("Gamma");
 
     // The tab folds the list away and back.
-    fireEvent.click(screen.getByTitle("Hide the workspace list"));
-    expect(screen.queryByRole("list", { name: "Sequences in this workspace" })).toBeNull();
-    fireEvent.click(screen.getByTitle("Show the workspace list"));
-    expect(screen.getByRole("list", { name: "Sequences in this workspace" })).toBeTruthy();
+    fireEvent.click(screen.getByTitle("Hide the project space list"));
+    expect(screen.queryByRole("list", { name: "Sequences in this project space" })).toBeNull();
+    fireEvent.click(screen.getByTitle("Show the project space list"));
+    expect(screen.getByRole("list", { name: "Sequences in this project space" })).toBeTruthy();
   });
 
   it("lists workflows in workflow mode and sequences otherwise", () => {
@@ -130,7 +130,7 @@ describe("workspace on screen", () => {
     // Turning the mode on makes nothing; the list offers a new one.
     act(() => toggleWorkflows());
     expect(ws().workflows).toEqual([]);
-    expect(screen.queryByRole("list", { name: "Sequences in this workspace" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Sequences in this project space" })).toBeNull();
     fireEvent.click(screen.getByText("+ New workflow"));
     expect(ws().workflows.map((w) => w.name)).toEqual(["Workflow 1"]);
     // A new workflow is shown at once.
@@ -142,27 +142,27 @@ describe("workspace on screen", () => {
     expect(ws().workflows.map((w) => w.name)).toEqual(["Workflow 1", "pRS416 build"]);
 
     // Clicking one shows it.
-    const list = screen.getByRole("list", { name: "Workflows in this workspace" });
+    const list = screen.getByRole("list", { name: "Workflows in this project space" });
     fireEvent.click(within(list).getByText("Workflow 1"));
     expect(ws().activeWorkflow).toBe(ws().workflows[0].id);
 
     // Turning the mode off brings the sequences back.
     act(() => toggleWorkflows());
     expect(ws().workspaceView).toBe("panes");
-    expect(screen.getByRole("list", { name: "Sequences in this workspace" })).toBeTruthy();
-    expect(screen.queryByRole("list", { name: "Workflows in this workspace" })).toBeNull();
+    expect(screen.getByRole("list", { name: "Sequences in this project space" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Workflows in this project space" })).toBeNull();
 
     // Removing them, down to the last, stays in workflow mode.
     act(() => toggleWorkflows());
-    fireEvent.click(screen.getByLabelText("Remove Workflow 1 from the workspace"));
+    fireEvent.click(screen.getByLabelText("Remove Workflow 1 from the project space"));
     expect(ws().workflows.map((w) => w.name)).toEqual(["pRS416 build"]);
-    fireEvent.click(screen.getByLabelText("Remove pRS416 build from the workspace"));
+    fireEvent.click(screen.getByLabelText("Remove pRS416 build from the project space"));
     expect(ws().workflows).toEqual([]);
     expect(ws().workspaceView).toBe("flow");
     act(() => toggleWorkflows());
   });
 
-  it("renames the workspace itself", () => {
+  it("renames the project space itself", () => {
     useWorkspace.setState({ windowName: "Coa4 cloning" });
     render(<WorkspacePanel />);
     fireEvent.doubleClick(screen.getByText("Coa4 cloning"));
@@ -191,7 +191,7 @@ describe("workspace on screen", () => {
     for (const d of ws().docs) d.store.setState({ view: "sequence", edited: false });
     render(<WorkspacePanel />);
     act(() => {
-      fireEvent.click(screen.getByRole("button", { name: "Remove Alpha from the workspace" }));
+      fireEvent.click(screen.getByRole("button", { name: "Remove Alpha from the project space" }));
     });
     return Promise.resolve().then(() => {
       expect(ws().docs.map((d) => d.store.getState().doc.record.name)).toEqual(["Beta"]);

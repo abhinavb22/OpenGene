@@ -13,9 +13,9 @@ import type { OpenedFile } from "../types";
 
 /**
  * Digest: one sequence, one or more enzymes, and the fragments they cut it
- * into. Tick the fragments you want and they join this workspace, ready to
+ * into. Tick the fragments you want and they join this project space, ready to
  * ligate — each remembers the ends it was cut with. In a plain sequence
- * window, with no workspace to put them in, they open in windows of their own.
+ * window, with no project space to put them in, they open in windows of their own.
  */
 export function DigestDialog() {
   const open = useWorkspace((s) => s.digestDialog);
@@ -92,7 +92,7 @@ function DigestForm({ docs, ids, startAt, close }: { docs: OpenedFile[]; ids: nu
       else await openInNewWindow(file);
     }
     if (windowKind === "workspace") {
-      showNotice(`${wanted.length} fragment${wanted.length === 1 ? "" : "s"} added to the workspace`);
+      showNotice(`${wanted.length} fragment${wanted.length === 1 ? "" : "s"} added to the project space`);
       // One step a fragment kept, each numbered as a workflow numbers them: biggest first.
       const order = bySize(fragments);
       const names = enzymes.map((e) => e.names[0]);

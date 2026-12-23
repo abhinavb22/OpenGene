@@ -101,7 +101,7 @@ describe("the Digest dialog", () => {
     expect(rows[0].querySelector(".fragment-size")!.textContent).toBe("406 bp"); // longest first
   });
 
-  it("keeps the ticked fragments in the workspace, ends and all", () => {
+  it("keeps the ticked fragments in the project space, ends and all", () => {
     showDigest();
     fireEvent.click(screen.getByRole("checkbox", { name: /EcoRI/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /BamHI/ }));
@@ -115,8 +115,8 @@ describe("the Digest dialog", () => {
     const fragments = docs.slice(1);
     expect(fragments.every((f) => f.topology === "linear")).toBe(true);
     expect(fragments.every((f) => f.ends?.left.kind === "5")).toBe(true);
-    expect(opened).toHaveLength(0); // they went to the workspace, not to new windows
-    expect(useWorkspace.getState().notice?.text).toBe("2 fragments added to the workspace");
+    expect(opened).toHaveLength(0); // they went to the project space, not to new windows
+    expect(useWorkspace.getState().notice?.text).toBe("2 fragments added to the project space");
   });
 });
 
@@ -164,7 +164,7 @@ describe("the Ligate dialog", () => {
     await act(async () => {
       fireEvent.submit(screen.getByRole("button", { name: "Ligate" }).closest("form")!);
     });
-    // The product joins the workspace rather than going off to a window of its own.
+    // The product joins the project space rather than going off to a window of its own.
     expect(opened).toHaveLength(0);
     const docs = useWorkspace.getState().docs;
     const made = docs[docs.length - 1].store.getState().doc.record;

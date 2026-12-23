@@ -110,7 +110,7 @@ export function ProtocolView() {
 
   /** A new step: on its own, or as another branch off `from`. */
   const add = (kind: StepKind, from: string | null) => {
-    // A workflow loaded with a workspace brings its own step ids; the counter
+    // A workflow loaded with a project space brings its own step ids; the counter
     // must clear them, or the new step shares an id and reads as a loop.
     reserveStepIds(protocol);
     const step = newStep(kind, from && kind !== "source" ? [from] : []);

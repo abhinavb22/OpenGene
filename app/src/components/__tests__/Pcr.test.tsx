@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-/** The product the PCR made, which a workspace keeps in its own list. */
+/** The product the PCR made, which a project space keeps in its own list. */
 function openedDoc(): OpenedFile {
   const docs = useWorkspace.getState().docs;
   return docs[docs.length - 1].store.getState().doc;
@@ -60,7 +60,7 @@ describe("simulating a PCR", () => {
     expect(screen.getByText("Added by primers").parentElement!.textContent).toContain("24 nt");
   });
 
-  it("keeps the fragment in the workspace", async () => {
+  it("keeps the fragment in the project space", async () => {
     open(record);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Run PCR" })));
 

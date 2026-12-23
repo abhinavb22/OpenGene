@@ -54,8 +54,8 @@
         "role": "Viewer"
       },
       {
-        "ext": ["ogspace"],
-        "name": "OpenGene workspace",
+        "ext": ["ogp", "ogspace"],
+        "name": "OpenGene project space",
         "role": "Editor",
         "rank": "Owner",
         "exportedType": {

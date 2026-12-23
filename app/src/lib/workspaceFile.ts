@@ -1,4 +1,4 @@
-// A workspace as one self-contained .ogspace file, JSON inside: every sequence (with its
+// A project space as one self-contained .ogp file, JSON inside: every sequence (with its
 // features, primers and linked reads), the primer library, and every workflow.
 // Pure logic; api.ts does the dialogs and the disk.
 
@@ -7,7 +7,11 @@ import type { Protocol } from "./protocol";
 import { mergeReads } from "./reads";
 
 export const WORKSPACE_FORMAT = "opengene-workspace";
-export const WORKSPACE_EXTENSION = "ogspace";
+export const WORKSPACE_EXTENSION = "ogp";
+/** What the extension was before; these files still open. */
+export const OLD_WORKSPACE_EXTENSION = "ogspace";
+/** A path with a project space extension, current or old. */
+export const isWorkspacePath = (path: string) => /\.(ogp|ogspace)$/i.test(path);
 /** The layout this app writes. Raise it, with a step in MIGRATIONS, when the layout changes. */
 export const FILE_PROTOCOL_VERSION = 2;
 
@@ -123,23 +127,23 @@ function readableSequences(list: unknown): WorkspaceFileDoc[] {
 function protocolVersion(file: RawFile): number {
   const v = file.file_protocol_version ?? file.version ?? 1;
   if (typeof v !== "number" || !Number.isInteger(v) || v < 1)
-    throw new Error("That workspace file has an unreadable file_protocol_version.");
+    throw new Error("That project space file has an unreadable file_protocol_version.");
   return v;
 }
 
-/** Reads a workspace file of any version, or throws a sentence saying what is wrong with it. */
+/** Reads a project space file of any version, or throws a sentence saying what is wrong with it. */
 export function parseWorkspaceFile(text: string): WorkspaceFile {
   let raw: RawFile | null;
   try {
     raw = JSON.parse(text) as RawFile | null;
   } catch {
-    throw new Error("That workspace file is damaged: it is not valid JSON.");
+    throw new Error("That project space file is damaged: it is not valid JSON.");
   }
-  if (!raw || raw.format !== WORKSPACE_FORMAT) throw new Error("That is not an OpenGene workspace file.");
+  if (!raw || raw.format !== WORKSPACE_FORMAT) throw new Error("That is not an OpenGene project space file.");
   const saved = protocolVersion(raw);
   if (saved > FILE_PROTOCOL_VERSION)
     throw new Error(
-      `That workspace was saved by a newer OpenGene (file version ${saved}; this one reads up to ${FILE_PROTOCOL_VERSION}). Update OpenGene to open it.`,
+      `That project space was saved by a newer OpenGene (file version ${saved}; this one reads up to ${FILE_PROTOCOL_VERSION}). Update OpenGene to open it.`,
     );
   for (let v = saved; v < FILE_PROTOCOL_VERSION; v++) raw = MIGRATIONS[v](raw);
   const f = raw as Partial<WorkspaceFile>;

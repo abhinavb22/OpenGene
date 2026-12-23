@@ -27,7 +27,7 @@ export interface Step {
   kind: StepKind;
   /** The steps feeding this one, in the order they were added. */
   inputs: string[];
-  /** source: which sequence of the workspace it stands for. */
+  /** source: which sequence of the project space it stands for. */
   source?: string;
   /** pcr: the primers, by name. */
   forward?: string;

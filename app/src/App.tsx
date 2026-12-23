@@ -91,7 +91,7 @@ function runCommand(id: string) {
       if (!inDesktopApp) window.open(`${location.pathname}#features`, "opengene-features", "width=720,height=520");
       break;
     case "show-primers":
-      // A workspace lists the primers of all its sequences, not just the one in front.
+      // A project space lists the primers of all its sequences, not just the one in front.
       if (windowKind === "workspace") useWorkspace.getState().openPrimers(null);
       else if (!inDesktopApp) window.open(`${location.pathname}#primers`, "opengene-primers", "width=720,height=520");
       break;
@@ -115,7 +115,7 @@ function runCommand(id: string) {
       break;
     case "workflow":
       if (windowKind !== "workspace") {
-        useWorkspace.getState().showNotice("Workflows live in a workspace window (File → New Workspace).");
+        useWorkspace.getState().showNotice("Workflows live in a project space window (File → New Project Space).");
       } else {
         toggleWorkflows();
       }
@@ -200,7 +200,7 @@ export default function App() {
   }, []);
 
   // The window title follows the active pane's sequence. So does the
-  // Features window, when this is the sequence or workspace window used last.
+  // Features window, when this is the sequence or project space window used last.
   useEffect(() => {
     let watched: DocStore | null = null;
     let stopWatching = () => {};

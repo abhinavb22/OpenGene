@@ -8,7 +8,7 @@ import { primerLibrary } from "../lib/workspaceFile";
 import { formatBp, visibleFeatures } from "../lib/seq";
 
 /**
- * The workspace on the right, and a tab to fold it away. It lists the open
+ * The project space on the right, and a tab to fold it away. It lists the open
  * sequences, or in workflow mode the workflows instead. Click a sequence to
  * show it in the active pane; drag it onto any pane to put it there.
  */
@@ -24,9 +24,9 @@ export function WorkspacePanel() {
         className="workspace-tab"
         onClick={toggleSidebar}
         aria-expanded={open}
-        title={open ? "Hide the workspace list" : "Show the workspace list"}
+        title={open ? "Hide the project space list" : "Show the project space list"}
       >
-        <span>{flowMode ? "Workflows" : "Workspace"}</span>
+        <span>{flowMode ? "Workflows" : "Project Space"}</span>
         <span className="workspace-tab-count">{count}</span>
       </button>
       {open && <PanelBody />}
@@ -45,7 +45,7 @@ function PanelBody() {
   );
 }
 
-/** Workflow mode: every workflow in the workspace, and the ways to add one. */
+/** Workflow mode: every workflow in the project space, and the ways to add one. */
 function WorkflowList() {
   const workflows = useWorkspace((s) => s.workflows);
   return (
@@ -54,7 +54,7 @@ function WorkflowList() {
         <span className="workspace-heading">
           Workflows <span className="muted">({workflows.length})</span>
         </span>
-        <ul className="workspace-list" aria-label="Workflows in this workspace">
+        <ul className="workspace-list" aria-label="Workflows in this project space">
           {workflows.map((w) => (
             <WorkflowItem key={w.id} workflow={w} />
           ))}
@@ -106,8 +106,8 @@ function WorkflowItem({ workflow }: { workflow: Workflow }) {
           e.stopPropagation();
           removeWorkflow(workflow.id);
         }}
-        aria-label={`Remove ${workflow.name} from the workspace`}
-        title="Remove from workspace"
+        aria-label={`Remove ${workflow.name} from the project space`}
+        title="Remove from project space"
       >
         ×
       </button>
@@ -123,7 +123,7 @@ function SequenceList() {
         <span className="workspace-heading">
           Sequences <span className="muted">({docs.length})</span>
         </span>
-        <ul className="workspace-list" aria-label="Sequences in this workspace">
+        <ul className="workspace-list" aria-label="Sequences in this project space">
           {docs.map((d) => (
             <SequenceItem key={d.id} entry={d} />
           ))}
@@ -221,7 +221,7 @@ function SequenceItem({ entry }: { entry: WorkspaceDoc }) {
         </span>
       )}
       <InfoButton store={entry.store} />
-      <button className="workspace-remove" onClick={() => void remove()} aria-label={`Remove ${record.name} from the workspace`} title="Remove from workspace">
+      <button className="workspace-remove" onClick={() => void remove()} aria-label={`Remove ${record.name} from the project space`} title="Remove from project space">
         ×
       </button>
       {ghost && (

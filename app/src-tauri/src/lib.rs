@@ -18,7 +18,7 @@ mod web;
 const FEATURES_WINDOW: &str = "features";
 const PRIMERS_WINDOW: &str = "primers";
 const SETTINGS_WINDOW: &str = "settings";
-/// Sequence windows are "main" (the first one) and "seq-N"; workspace
+/// Sequence windows are "main" (the first one) and "seq-N"; project space
 /// windows are "workspace-N". The interface reads the label to know which
 /// kind it is.
 const SEQUENCE_PREFIX: &str = "seq-";
@@ -35,15 +35,15 @@ struct WindowInit {
     /// Files to open.
     paths: Vec<String>,
     /// Sequences handed over as they are (with any edited features), e.g.
-    /// from a sequence window's "Add to Workspace".
+    /// from a sequence window's "Add to Project Space".
     docs: Vec<serde_json::Value>,
-    /// What to call a workspace window, when whoever asked for it said.
+    /// What to call a project space window, when whoever asked for it said.
     #[serde(default)]
     name: Option<String>,
     /// What an alignment window shows: the sequence, the read and how they line up.
     #[serde(default)]
     alignment: Option<serde_json::Value>,
-    /// A saved workspace file for a new workspace window to load.
+    /// A saved project space file for a new project space window to load.
     #[serde(default)]
     workspace: Option<String>,
 }
@@ -54,7 +54,7 @@ struct Windows {
     next_workspace: AtomicUsize,
     next_alignment: AtomicUsize,
     inits: Mutex<HashMap<String, WindowInit>>,
-    /// The sequence or workspace window used last, which menu commands go to.
+    /// The sequence or project space window used last, which menu commands go to.
     last_focused: Mutex<Option<String>>,
 }
 
@@ -207,12 +207,12 @@ fn take_pending_files(pending: tauri::State<PendingFiles>) -> Vec<String> {
     std::mem::take(&mut *pending.0.lock().unwrap())
 }
 
-/// Opens a sequence window ("sequence") or a workspace window ("workspace").
+/// Opens a sequence window ("sequence") or a project space window ("workspace").
 fn create_window(app: &AppHandle, kind: &str, init: WindowInit) -> tauri::Result<String> {
     let windows = app.state::<Windows>();
     let (label, title, width, height) = if kind == "workspace" {
         let n = windows.next_workspace.fetch_add(1, Ordering::Relaxed) + 1;
-        let title = init.name.clone().unwrap_or_else(|| format!("Workspace {n}"));
+        let title = init.name.clone().unwrap_or_else(|| format!("Project Space {n}"));
         (format!("{WORKSPACE_PREFIX}{n}"), title, 1400.0, 860.0)
     } else {
         let n = windows.next_sequence.fetch_add(1, Ordering::Relaxed) + 1;
@@ -224,7 +224,7 @@ fn create_window(app: &AppHandle, kind: &str, init: WindowInit) -> tauri::Result
         .inner_size(width, height)
         .min_inner_size(820.0, 520.0);
     // macOS only groups windows with the same identifier into tabs, so
-    // sequence and workspace windows never share a tab bar. "main" gets its
+    // sequence and project space windows never share a tab bar. "main" gets its
     // identifier in tauri.conf.json.
     #[cfg(target_os = "macos")]
     let builder =
@@ -279,7 +279,7 @@ fn take_window_init(window: WebviewWindow, windows: tauri::State<Windows>) -> Wi
     windows.inits.lock().unwrap().remove(window.label()).unwrap_or_default()
 }
 
-/// Open workspace windows, oldest first, with their current titles.
+/// Open project space windows, oldest first, with their current titles.
 #[tauri::command]
 fn list_workspaces(app: AppHandle) -> Vec<WorkspaceInfo> {
     let mut list: Vec<(usize, WorkspaceInfo)> = app
@@ -295,11 +295,11 @@ fn list_workspaces(app: AppHandle) -> Vec<WorkspaceInfo> {
     list.into_iter().map(|(_, info)| info).collect()
 }
 
-/// Hands a sequence to an open workspace window.
+/// Hands a sequence to an open project space window.
 #[tauri::command]
 fn add_to_workspace(app: AppHandle, label: String, doc: serde_json::Value) -> Result<(), String> {
     if !label.starts_with(WORKSPACE_PREFIX) || app.get_webview_window(&label).is_none() {
-        return Err("That workspace is no longer open.".into());
+        return Err("That project space is no longer open.".into());
     }
     app.emit_to(label.as_str(), "workspace-add", doc).map_err(|e| e.to_string())
 }
@@ -318,7 +318,7 @@ fn queue_files(app: &AppHandle, paths: Vec<String>) {
         let _ = app.emit_to("main", "files-pending", ());
     } else {
         for path in paths {
-            let is_workspace = Path::new(&path).extension().is_some_and(|e| e.eq_ignore_ascii_case("ogspace"));
+            let is_workspace = Path::new(&path).extension().is_some_and(|e| e.eq_ignore_ascii_case("ogp") || e.eq_ignore_ascii_case("ogspace"));
             let _ = if is_workspace {
                 create_window(app, "workspace", WindowInit { workspace: Some(path), ..WindowInit::default() })
             } else {
@@ -332,9 +332,9 @@ fn document_windows(app: &AppHandle) -> Vec<WebviewWindow> {
     app.webview_windows().into_values().filter(|w| is_document_window(w.label())).collect()
 }
 
-/// The window menu commands act on: the focused sequence or workspace
+/// The window menu commands act on: the focused sequence or project space
 /// window, else the one used last (e.g. while the Features window has focus).
-/// The focused window when it is not a sequence or workspace window.
+/// The focused window when it is not a sequence or project space window.
 fn focused_side_window(app: &AppHandle) -> Option<WebviewWindow> {
     let documents: Vec<String> = document_windows(app).iter().map(|w| w.label().to_string()).collect();
     app.webview_windows()
@@ -416,7 +416,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     let import = MenuItemBuilder::with_id("import-sequence", "Import…")
         .accelerator("CmdOrCtrl+Shift+I")
         .build(app)?;
-    let new_workspace = MenuItemBuilder::with_id("new-workspace", "New Workspace")
+    let new_workspace = MenuItemBuilder::with_id("new-workspace", "New Project Space")
         .accelerator("CmdOrCtrl+Shift+N")
         .build(app)?;
     let save = MenuItemBuilder::with_id("save", "Save")
@@ -425,8 +425,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     let save_as = MenuItemBuilder::with_id("save-as", "Save As…")
         .accelerator("CmdOrCtrl+Shift+S")
         .build(app)?;
-    let open_workspace = MenuItemBuilder::with_id("open-workspace", "Open Workspace…").build(app)?;
-    let save_workspace = MenuItemBuilder::with_id("save-workspace", "Save Workspace…").build(app)?;
+    let open_workspace = MenuItemBuilder::with_id("open-workspace", "Open Project Space…").build(app)?;
+    let save_workspace = MenuItemBuilder::with_id("save-workspace", "Save Project Space…").build(app)?;
     let align_result = MenuItemBuilder::with_id("align-result", "Add Sequencing Result…")
         .accelerator("CmdOrCtrl+Shift+A")
         .build(app)?;
@@ -577,7 +577,7 @@ pub fn run() {
             let id = event.id().as_ref();
             let result = match id {
                 "show-features" => show_features_window(app),
-                // A workspace shows the primers of every sequence in it, in its own window.
+                // A project space shows the primers of every sequence in it, in its own window.
                 "show-primers" => match command_target(app).filter(|w| w.label().starts_with(WORKSPACE_PREFIX)) {
                     Some(window) => app.emit_to(window.label(), "menu", id),
                     None => show_side_window(app, PRIMERS_WINDOW, "Primers", (720.0, 520.0)),

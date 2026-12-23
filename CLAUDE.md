@@ -61,7 +61,8 @@ scripts/release.sh          # or: minor, major
 - Workspace document ids are **numbers**; `Catalogue.sequences[].id` is a
   **string**. Convert with `String(d.id)`.
 - Window kind comes from the label: `main` / `seq-N` are sequence windows,
-  `workspace-N` a workspace, and `features`, `primers`, `settings` the side
+  `workspace-N` a project space (the interface says "project space", the code still
+  says workspace), and `features`, `primers`, `settings` the side
   windows.
 - There is **no Tauri fs plugin**: all file reading and writing goes through
   the app's own Rust commands in `lib.rs`.

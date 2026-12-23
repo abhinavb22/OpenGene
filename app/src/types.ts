@@ -155,7 +155,7 @@ export interface FragmentEnd {
 }
 
 /**
- * Where a sequence in a workspace came from. A source was brought in (opened,
+ * Where a sequence in a project space came from. A source was brought in (opened,
  * fetched, pasted); a generated one was made here by a step or a dialog; a
  * final one is what a workflow ends in. Only sources start a workflow.
  */

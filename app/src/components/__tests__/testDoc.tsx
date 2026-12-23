@@ -1,4 +1,4 @@
-// Helpers for component tests: open a sequence in a fresh workspace and
+// Helpers for component tests: open a sequence in a fresh project space and
 // render components inside its pane context.
 import type { ReactNode } from "react";
 import { render } from "@testing-library/react";
@@ -7,7 +7,7 @@ import { useAppSettings } from "../../appSettings";
 import type { SeqRecord } from "../../types";
 
 /**
- * Empty the workspace, then open `record` in pane 1, numbered as it is
+ * Empty the project space, then open `record` in pane 1, numbered as it is
  * written: renumbering a plasmid from its ori has tests of its own.
  */
 export function openTestDoc(record: SeqRecord, path = "s.gbk") {
