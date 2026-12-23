@@ -58,6 +58,8 @@ export type WorkspaceView = "panes" | "flow" | "primers";
 /** How wide one base is drawn in the trace view, and the steps its zoom takes. */
 export const TRACE_ZOOMS = [6, 10, 16, 24, 36];
 export const DEFAULT_TRACE_ZOOM = 16;
+/** The stops ⌘+ / ⌘− and the + / − buttons make as they zoom the map; pinching and the slider go anywhere between. */
+export const MAP_ZOOMS = [1, 1.5, 2, 3, 4, 6, 8, 10];
 /** Stands for a trace file's own chromatogram, as against one added to a sequence. */
 export const SELF_TRACE = "self";
 
@@ -92,7 +94,7 @@ export interface DocState {
   showOrfs: boolean;
   /** Reading frames whose ORFs are shown: 1, 2, 3 (top strand), -1, -2, -3. */
   orfFrames: number[];
-  /** ORFs must be longer than this many amino acids. */
+  /** ORFs must be at least this many amino acids long. */
   orfMinLength: number;
   featureDialog: FeatureDialog;
   primerDialog: PrimerDialog;
@@ -134,6 +136,10 @@ export interface DocState {
   selectedTrace: string | null;
   /** How wide one base is drawn in the trace view. */
   traceZoom: number;
+  /** How far the map is zoomed in, from 1 (all of it) to the last of MAP_ZOOMS. */
+  mapZoom: number;
+  /** How far the circular map has been turned for viewing, in radians. */
+  mapTurn: number;
   /** The called bases of any traces, under the sequence. */
   showTraces: boolean;
   /** Link sequencing reads to this sequence (they are saved in the file). */
@@ -203,6 +209,9 @@ export interface DocState {
   removeTrace: (id: string) => void;
   selectTrace: (id: string | null) => void;
   setTraceZoom: (px: number) => void;
+  setMapZoom: (zoom: number) => void;
+  stepMapZoom: (direction: 1 | -1) => void;
+  setMapTurn: (radians: number) => void;
   toggleTraces: () => void;
   toggleLocked: () => void;
   openBottomStrandDialog: (dialog: { at: number } | null) => void;
@@ -352,6 +361,8 @@ export function createDocStore(opened: OpenedFile): DocStore {
       // added opens on the first of them.
       selectedTrace: doc.record.trace ? SELF_TRACE : (doc.record.traces?.[0]?.id ?? null),
       traceZoom: DEFAULT_TRACE_ZOOM,
+      mapZoom: 1,
+      mapTurn: 0,
       showTraces: true,
       locked: true,
       bottomStrandDialog: null,
@@ -481,12 +492,19 @@ export function createDocStore(opened: OpenedFile): DocStore {
           const next = sizes[Math.min(sizes.length - 1, Math.max(0, i + direction))];
           if (next !== get().readsFontSize) get().setReadsFontSize(next);
         },
-      toggleTranslations: () => set((s) => ({ showTranslations: !s.showTranslations })),
+      // Annotated CDS only and ORFs are alternatives: showing one hides the other.
+      toggleTranslations: () => set((s) => (s.showTranslations ? { showTranslations: false } : { showTranslations: true, showOrfs: false })),
       // Showing ORFs always starts from every frame on both strands; the frame
       // checkboxes only narrow that down afterwards.
-      toggleOrfs: () => set((s) => (s.showOrfs ? { showOrfs: false } : { showOrfs: true, orfFrames: [...ALL_FRAMES] })),
+      // With either kind of translation showing, the button hides it.
+      toggleOrfs: () =>
+        set((s) =>
+          s.showOrfs || s.showTranslations
+            ? { showOrfs: false, showTranslations: false }
+            : { showOrfs: true, orfFrames: [...ALL_FRAMES] },
+        ),
       // Unticking the last frame hides ORFs (the next "show" brings all frames back).
-      setOrfFrames: (orfFrames) => set({ orfFrames, showOrfs: orfFrames.length > 0 }),
+      setOrfFrames: (orfFrames) => set(orfFrames.length > 0 ? { orfFrames, showOrfs: true, showTranslations: false } : { orfFrames, showOrfs: false }),
       setOrfMinLength: (orfMinLength) => set({ orfMinLength }),
       openFeatureDialog: (featureDialog) => set({ featureDialog }),
       openPrimerDialog: (primerDialog) => set({ primerDialog, showPrimers: true }),
@@ -566,6 +584,17 @@ export function createDocStore(opened: OpenedFile): DocStore {
       },
       selectTrace: (selectedTrace) => set({ selectedTrace }),
       setTraceZoom: (traceZoom) => set({ traceZoom }),
+      setMapZoom: (zoom) => {
+        // Settle on exactly 100% when nearly there, so the whole map is easy to get back to.
+        const mapZoom = zoom < 1.02 ? 1 : Math.min(zoom, MAP_ZOOMS[MAP_ZOOMS.length - 1]);
+        set({ mapZoom });
+      },
+      stepMapZoom: (direction) => {
+        const now = get().mapZoom;
+        const next = direction > 0 ? MAP_ZOOMS.find((z) => z > now + 0.01) : MAP_ZOOMS.filter((z) => z < now - 0.01).pop();
+        if (next) set({ mapZoom: next });
+      },
+      setMapTurn: (mapTurn) => set({ mapTurn }),
       toggleTraces: () => set((state) => ({ showTraces: !state.showTraces })),
       toggleLocked: () => set((s) => ({ locked: !s.locked })),
       openBottomStrandDialog: (bottomStrandDialog) => set({ bottomStrandDialog }),

@@ -3,6 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { chooseAndAdd, windowKind } from "../api";
 import { AddToWorkspace } from "./AddToWorkspace";
 import { TextSize } from "./Toolbar";
+import { MapZoom } from "./MapZoom";
 import { DocContext, useDoc, useDocStore, useWorkspace, type View } from "../store";
 import { PlasmidMap } from "./PlasmidMap";
 import { LinearMap } from "./LinearMap";
@@ -102,7 +103,8 @@ function PaneContent({ number }: { number: number | null }) {
           ) : (
             windowKind === "sequence" && (view === "map" || view === "sequence") && <AddToWorkspace />
           )}
-          <TextSize />
+          {/* Each view gets the control that changes what it shows; the trace has its own. */}
+          {view === "map" ? <MapZoom /> : !(view === "trace" && hasTrace) && <TextSize />}
         </div>
       </div>
       <div className="pane-body">

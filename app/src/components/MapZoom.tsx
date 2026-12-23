@@ -1,35 +1,48 @@
-// Zoom for the map views. The map is drawn on a canvas this many times the
-// size of the pane, and the pane scrolls over it, so features, labels,
-// enzymes and primers all grow together and a crowded map can be read.
+import { MAP_ZOOMS, useDoc, useDocStore } from "../store";
 
-/** The steps the + and − buttons take. */
-export const MAP_ZOOMS = [1, 1.5, 2, 3, 4, 6] as const;
+const MAX_ZOOM = MAP_ZOOMS[MAP_ZOOMS.length - 1];
 
-export function MapZoom({ zoom, setZoom }: { zoom: number; setZoom: (zoom: number) => void }) {
-  const index = Math.max(0, MAP_ZOOMS.indexOf(zoom as (typeof MAP_ZOOMS)[number]));
-  const step = (by: number) => setZoom(MAP_ZOOMS[Math.min(MAP_ZOOMS.length - 1, Math.max(0, index + by))]);
+/**
+ * The map's zoom, in the pane header where the other views have their text
+ * size. The circular map grows around the top of the circle; the linear map is
+ * drawn wider and the pane scrolls over it. Also ⌘+ / ⌘−, and
+ * pinching on the map.
+ */
+export function MapZoom() {
+  const store = useDocStore();
+  const zoom = useDoc((s) => s.mapZoom);
+  const turned = useDoc((s) => s.mapTurn !== 0);
+  const { setMapZoom, stepMapZoom, setMapTurn } = store.getState();
+  const level = `${Math.round(zoom * 100)}%`;
   return (
-    <div className="map-zoom" role="group" aria-label="Zoom">
-      <button type="button" onClick={() => step(-1)} disabled={index === 0} title="Zoom out" aria-label="Zoom out">
+    <div className="text-size map-zoom" title="Map zoom (⌘+ / ⌘−, or pinch on the map)">
+      <button type="button" className="map-zoom-step" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => stepMapZoom(-1)}>
         −
       </button>
-      <button
-        type="button"
-        className="map-zoom-level"
-        onClick={() => setZoom(1)}
-        disabled={zoom === 1}
-        title="Fit the map to the pane"
-      >
-        {Math.round(zoom * 100)}%
+      <input
+        type="range"
+        aria-label="Map zoom"
+        aria-valuetext={level}
+        min={0}
+        max={1}
+        step={0.01}
+        value={Math.log(zoom) / Math.log(MAX_ZOOM)}
+        onChange={(e) => setMapZoom(MAX_ZOOM ** Number(e.target.value))}
+      />
+      <button type="button" className="map-zoom-step" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => stepMapZoom(1)}>
+        +
       </button>
       <button
         type="button"
-        onClick={() => step(1)}
-        disabled={index === MAP_ZOOMS.length - 1}
-        title="Zoom in"
-        aria-label="Zoom in"
+        className="text-size-info"
+        disabled={zoom === 1 && !turned}
+        title="Show the whole map again, with base 1 back where it started"
+        onClick={() => {
+          setMapZoom(1);
+          setMapTurn(0);
+        }}
       >
-        +
+        {level}
       </button>
     </div>
   );

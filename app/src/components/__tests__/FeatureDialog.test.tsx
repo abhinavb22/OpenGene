@@ -146,7 +146,7 @@ describe("Add Feature dialog", () => {
 });
 
 describe("ORF options dropdown", () => {
-  const showBox = () => screen.getByLabelText("Show open reading frames") as HTMLInputElement;
+  const showBox = () => screen.getByLabelText("Show all open reading frames") as HTMLInputElement;
 
   it("shows every frame on both strands when switched on, even after narrowing", async () => {
     const user = userEvent.setup();
@@ -168,30 +168,49 @@ describe("ORF options dropdown", () => {
     expect(useApp.getState()).toMatchObject({ showOrfs: true, orfMinLength: 100 });
   });
 
-  it("frame boxes are greyed out until ORFs are shown, then narrow them down", async () => {
+  it("ticking a frame shows just that frame, from hidden or from all", async () => {
     const user = userEvent.setup();
     render(<OrfOptions onClose={() => {}} />);
-    // Disabled through its greyed-out group, as the browser sees it.
-    expect(screen.getByLabelText("+1").matches(":disabled")).toBe(true);
-    await user.click(screen.getByLabelText("+1"));
-    expect(useApp.getState()).toMatchObject({ showOrfs: false, orfFrames: [1, 2, 3, -1, -2, -3] });
+    const box = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
+    await user.click(box("+1"));
+    expect(useApp.getState()).toMatchObject({ showOrfs: true, orfFrames: [1] });
     await user.click(showBox());
-    expect(screen.getByLabelText("+1").matches(":disabled")).toBe(false);
-    await user.click(screen.getByLabelText("Reverse frames"));
-    expect(useApp.getState().orfFrames).toEqual([1, 2, 3]);
-    await user.click(screen.getByLabelText("+2"));
-    expect(useApp.getState().orfFrames).toEqual([1, 3]);
-    await user.click(screen.getByLabelText("−1"));
-    expect(useApp.getState().orfFrames).toEqual([1, 3, -1]);
+    expect(useApp.getState().orfFrames).toEqual([1, 2, 3, -1, -2, -3]);
+    expect(box("+1").checked).toBe(false);
+    await user.click(box("−2"));
+    expect(useApp.getState().orfFrames).toEqual([-2]);
+    expect(showBox().checked).toBe(false);
+    expect(box("−2").checked).toBe(true);
+    // More frames can be added, singly or by strand.
+    await user.click(box("Forward frames"));
+    expect(useApp.getState().orfFrames).toEqual([1, 2, 3, -2]);
   });
 
-  it("unticking every frame hides ORFs", async () => {
+  it("unticking the last frame, or all, hides ORFs", async () => {
     const user = userEvent.setup();
     render(<OrfOptions onClose={() => {}} />);
-    await user.click(showBox());
-    await user.click(screen.getByLabelText("Forward frames"));
-    await user.click(screen.getByLabelText("Reverse frames"));
+    await user.click(screen.getByLabelText("+1"));
+    await user.click(screen.getByLabelText("+1"));
     expect(useApp.getState()).toMatchObject({ showOrfs: false, orfFrames: [] });
+    await user.click(showBox());
+    await user.click(showBox());
+    expect(useApp.getState().showOrfs).toBe(false);
+  });
+
+  it("annotated CDS only and ORFs replace each other", async () => {
+    const user = userEvent.setup();
+    useApp.setState({ showTranslations: false });
+    render(<OrfOptions onClose={() => {}} />);
+    const cds = screen.getByLabelText("Show annotated CDS only") as HTMLInputElement;
+    await user.click(showBox());
+    await user.click(cds);
+    expect(useApp.getState()).toMatchObject({ showTranslations: true, showOrfs: false });
+    expect(showBox().checked).toBe(false);
+    await user.click(screen.getByLabelText("+1"));
+    expect(useApp.getState()).toMatchObject({ showTranslations: false, showOrfs: true, orfFrames: [1] });
+    await user.click(cds);
+    useApp.getState().toggleOrfs(); // the tool button hides whichever is showing
+    expect(useApp.getState()).toMatchObject({ showTranslations: false, showOrfs: false });
   });
 
   it("uses an edited length cut-off and ignores invalid numbers", async () => {

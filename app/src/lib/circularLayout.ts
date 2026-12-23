@@ -70,6 +70,14 @@ export function assignLanes(intervals: Interval[], seqLen: number, pad = 0): num
 export type ArrowHead = "none" | "end" | "start";
 
 /**
+ * How much thicker the maps draw the feature bars and the DNA at a zoom level:
+ * as drawn at 100%, rising in a straight line to double at 1000%.
+ */
+export function mapThickness(zoom: number): number {
+  return 1 + (zoom - 1) / 9;
+}
+
+/**
  * SVG path for a curved band between angles a0 and a1 (a1 > a0) centred on
  * radius r, optionally ending in an arrowhead. `headLength` is in pixels and
  * is shortened for features too small to fit it.
@@ -246,6 +254,88 @@ export function placeLabels(
       const elbow = polar(cx, cy, r.anchorRadius + 8, r.angle);
       placed.push({ id: r.id, side, x: cx + sign * (dx + 4), y, anchor, elbow });
     }
+  }
+  return placed;
+}
+
+// ----------------------------------------------------------------- zoomed in
+
+/**
+ * How far either side of 12 o'clock a ring stays inside the pane, for a circle
+ * whose top is in view. π when nothing cuts it off.
+ */
+export function visibleHalfAngle(r: number, cy: number, width: number, height: number): number {
+  const sides = r > width / 2 ? Math.asin(width / 2 / r) : Math.PI;
+  const bottom = r > height - cy ? Math.acos(Math.max(-1, Math.min(1, (cy - height) / r))) : Math.PI;
+  return Math.min(sides, bottom);
+}
+
+/** The longest piece of an arc within `half` of 12 o'clock, or null if none of it is. */
+export function visiblePart(a0: number, a1: number, half: number): { a0: number; a1: number } | null {
+  if (half >= Math.PI) return { a0, a1 };
+  let best: { a0: number; a1: number } | null = null;
+  for (let turn = Math.floor(a0 / TAU) - 1; turn <= Math.ceil(a1 / TAU) + 1; turn++) {
+    const from = Math.max(a0, turn * TAU - half);
+    const to = Math.min(a1, turn * TAU + half);
+    if (to > from && (!best || to - from > best.a1 - best.a0)) best = { a0: from, a1: to };
+  }
+  return best;
+}
+
+/**
+ * Places labels beside their own features just outside the circle, for a map
+ * zoomed in so far that columns at its sides would be out of view. Labels whose
+ * feature is outside the pane are left out, as are those with no free room.
+ */
+export function placeLabelsAlongArc(
+  requests: LabelRequest[],
+  textWidth: (id: number) => number,
+  cx: number,
+  cy: number,
+  labelRadius: number,
+  lineHeight: number,
+  width: number,
+  height: number,
+): PlacedLabel[] {
+  const margin = 6;
+  const inView = requests
+    .map((r) => ({ r, anchor: polar(cx, cy, r.anchorRadius, r.angle), at: polar(cx, cy, labelRadius, r.angle) }))
+    .filter(({ anchor: p }) => p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height)
+    // Outermost first: nearer ones then stack above, and no leader crosses a name.
+    .sort((a, b) => Math.abs(b.at.x - cx) - Math.abs(a.at.x - cx));
+
+  const placed: PlacedLabel[] = [];
+  const boxes: { x0: number; x1: number; y: number }[] = [];
+  for (const { r, anchor, at } of inView) {
+    const side = Math.sin(r.angle) >= 0 ? "right" : "left";
+    const w = textWidth(r.id);
+    const up = Math.cos(r.angle) >= 0 ? -1 : 1;
+    const find = () => {
+      for (const shift of [0, 60, -60, 120, -120]) {
+        const ideal = side === "right" ? at.x + shift : at.x - shift - w;
+        const x0 = Math.max(margin, Math.min(width - margin - w, ideal));
+        const x1 = x0 + w;
+        const nearX = Math.max(x0, Math.min(x1, cx));
+        for (let y = at.y; y >= lineHeight && y <= height - lineHeight; y += up * 4) {
+          const nearY = Math.max(y - lineHeight / 2, Math.min(y + lineHeight / 2, cy));
+          if (Math.hypot(nearX - cx, nearY - cy) < labelRadius - lineHeight) continue;
+          if (boxes.some((b) => x0 < b.x1 + 8 && x1 > b.x0 - 8 && Math.abs(b.y - y) < lineHeight)) continue;
+          return { x0, x1, y };
+        }
+      }
+      return null;
+    };
+    const box = find();
+    if (!box) continue;
+    boxes.push(box);
+    placed.push({
+      id: r.id,
+      side,
+      x: side === "right" ? box.x0 : box.x1,
+      y: box.y,
+      anchor,
+      elbow: polar(cx, cy, r.anchorRadius + 8, r.angle),
+    });
   }
   return placed;
 }

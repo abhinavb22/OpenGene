@@ -5,7 +5,7 @@ export const LINEAR = {
   /** Space either side of the line. */
   padX: 48,
   /** Height of a feature band. */
-  band: 14,
+  band: 16.1,
   /** Space between feature lanes. */
   laneGap: 6,
   /** Height of a row of outside labels. */

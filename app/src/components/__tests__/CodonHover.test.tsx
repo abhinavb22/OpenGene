@@ -124,6 +124,20 @@ describe("selecting amino acids and copying", () => {
     expect(hit.getAttribute("class")).toContain("picked");
   });
 
+  it("double-clicking an amino acid selects the whole translation", () => {
+    const { container } = setup("AmpR");
+    const { hit, point, scroll } = ampStart(container);
+    for (let i = 0; i < 2; i++) {
+      fireEvent.pointerDown(hit, { button: 0, ...point });
+      fireEvent.pointerUp(scroll, point);
+    }
+    fireEvent.doubleClick(hit);
+    const { start, end } = record.features.find((f) => f.label === "AmpR")!.location.spans[0];
+    const s = useApp.getState();
+    expect(s.selection).toEqual({ start, end });
+    expect(s.selectedCodons).toHaveLength((end - start) / 3);
+  });
+
   it("dragging across 5 amino acids selects their 15 bp, and the copies match", async () => {
     const { container } = setup("AmpR");
     const { hit, point, scroll } = ampStart(container);

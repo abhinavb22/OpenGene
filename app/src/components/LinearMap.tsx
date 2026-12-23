@@ -1,11 +1,10 @@
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useDoc, useDocStore } from "../store";
-import { assignLanes, niceTickStep } from "../lib/circularLayout";
+import { assignLanes, mapThickness, niceTickStep } from "../lib/circularLayout";
 import { featureArcs, featureColor, featureGaps, formatBp, isDirectional, textColorOn } from "../lib/seq";
 import { LINEAR, bandPath, packLabelRows, posAtX, xOfPos, type LabelWant } from "../lib/linearLayout";
-import { useElementSize, useTextWidth } from "../lib/hooks";
+import { useElementSize, usePinchZoom, useTextWidth } from "../lib/hooks";
 import { FeatureTooltip } from "./FeatureTooltip";
-import { MapZoom } from "./MapZoom";
 import { useSites } from "./useSites";
 import { cutPosition, siteDescription } from "../lib/enzymes";
 import { PRIMER_COLOR, primerStats, primerTail } from "../lib/primers";
@@ -46,14 +45,37 @@ export function LinearMap() {
   const sites = useSites();
   const primers = useMemo(() => (showPrimers ? record.primers : []), [record.primers, showPrimers]);
   // Zooming stretches the line sideways; the pane scrolls over it.
-  const [zoom, setZoom] = useState(1);
+  const zoom = useDoc((s) => s.mapZoom);
   const width = size.width * zoom;
   const { height } = size;
+
+  // Pinching keeps the bases under the pointer where they are: `along` is how
+  // far down the line they sit (0–1), `x` how far across the pane.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const pinned = useRef<{ along: number; x: number } | null>(null);
+  usePinchZoom(containerRef, seqLen > 0, () => store.getState().mapZoom, (z, clientX) => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const x = clientX - scroller.getBoundingClientRect().left;
+    pinned.current = { along: (scroller.scrollLeft + x - LINEAR.padX) / (width - 2 * LINEAR.padX), x };
+    store.getState().setMapZoom(z);
+    // Already at a limit: nothing will be redrawn, so there is nothing to hold.
+    if (store.getState().mapZoom === zoom) pinned.current = null;
+  });
+  useLayoutEffect(() => {
+    const pin = pinned.current;
+    pinned.current = null;
+    if (pin && scrollRef.current) scrollRef.current.scrollLeft = LINEAR.padX + pin.along * (width - 2 * LINEAR.padX) - pin.x;
+  }, [width]);
 
   const layout = useMemo(() => {
     if (!width || !height || seqLen === 0) return null;
     const x = (pos: number) => xOfPos(width, seqLen, pos);
     const bpPerPx = seqLen / Math.max(1, width - 2 * LINEAR.padX);
+    // Bars and backbone thicken with zoom; `clear` is the room kept either side of the backbone.
+    const thick = mapThickness(zoom);
+    const band = LINEAR.band * thick;
+    const clear = 6 * thick;
     const laneSpace = Number.MAX_SAFE_INTEGER / 4;
 
     // Features, stacked above the line.
@@ -75,8 +97,8 @@ export function LinearMap() {
       }));
       const x0 = blocks[0].x0;
       const x1 = blocks[blocks.length - 1].x1;
-      const room = Math.max(...blocks.map((b) => b.x1 - b.x0)) - (directional ? LINEAR.head + 4 : 6);
-      const insideLabel = blocks.length === 1 && measureInside(f.feature.label) + 6 < room;
+      const room = Math.max(...blocks.map((b) => b.x1 - b.x0)) - (directional ? LINEAR.head * thick + 4 : 6);
+      const insideLabel = blocks.length === 1 && measureInside(f.feature.label) * thick + 6 < room;
       return {
         index: f.index,
         feature: f.feature,
@@ -122,17 +144,17 @@ export function LinearMap() {
     const belowRows = below.length ? Math.max(...below.map((l) => l.row)) + 1 : 0;
     const titleH = 56;
     const labelsAboveH = aboveRows * LINEAR.rowHeight + (aboveRows ? 10 : 0);
-    const lanesH = laneCount * (LINEAR.band + LINEAR.laneGap);
-    const axisH = 30;
+    const lanesH = laneCount * (band + LINEAR.laneGap);
+    const axisH = 24 + clear;
     const primersH = primerLaneCount * (LINEAR.primerBand + LINEAR.primerGap) + (primerLaneCount ? 6 : 0);
     const belowH = belowRows * LINEAR.rowHeight + (belowRows ? 12 : 0);
-    const content = titleH + labelsAboveH + lanesH + 6 + axisH + primersH + belowH + 16;
+    const content = titleH + labelsAboveH + lanesH + clear + axisH + primersH + belowH + 16;
     const top = Math.max(0, (height - content) / 2);
 
     const titleY = top + 24;
-    const backboneY = top + titleH + labelsAboveH + lanesH + 6;
-    const laneTop = (lane: number) => backboneY - 6 - LINEAR.band - lane * (LINEAR.band + LINEAR.laneGap);
-    const aboveRowY = (row: number) => backboneY - 6 - lanesH - 10 - row * LINEAR.rowHeight - LINEAR.rowHeight / 2;
+    const backboneY = top + titleH + labelsAboveH + lanesH + clear;
+    const laneTop = (lane: number) => backboneY - clear - band - lane * (band + LINEAR.laneGap);
+    const aboveRowY = (row: number) => backboneY - clear - lanesH - 10 - row * LINEAR.rowHeight - LINEAR.rowHeight / 2;
     const primerTop = (lane: number) => backboneY + axisH + lane * (LINEAR.primerBand + LINEAR.primerGap);
     const belowTop = backboneY + axisH + primersH + 12;
     const belowRowY = (row: number) => belowTop + row * LINEAR.rowHeight + LINEAR.rowHeight / 2;
@@ -151,15 +173,18 @@ export function LinearMap() {
       ticks,
       titleY,
       backboneY,
+      thick,
+      band,
+      clear,
       laneTop,
       aboveRowY,
       primerTop,
       belowRowY,
-      selTop: laneCount ? laneTop(laneCount - 1) - 4 : backboneY - 14,
+      selTop: laneCount ? laneTop(laneCount - 1) - 4 : backboneY - 8 - clear,
       selBottom: backboneY + axisH - 4,
       svgHeight: Math.max(height, content),
     };
-  }, [record, seqLen, width, height, measureInside, measureLabel, measureSite, sites, primers]);
+  }, [record, seqLen, width, height, zoom, measureInside, measureLabel, measureSite, sites, primers]);
 
   // ------------------------------------------------------------ dragging
   const drag = useRef<{
@@ -238,8 +263,7 @@ export function LinearMap() {
 
   return (
     <div className="map-container linear-map-container" ref={containerRef}>
-      <MapZoom zoom={zoom} setZoom={setZoom} />
-      <div className="map-scroll linear">
+      <div className="map-scroll linear" ref={scrollRef}>
       {layout && (
         <svg
           className="plasmid-map linear-map"
@@ -302,8 +326,8 @@ export function LinearMap() {
                 return (
                   <g key={l.id} data-site={k} className={`site-label${several ? "" : " unique"}`}>
                     <title>{siteDescription(site, seqLen)}</title>
-                    <line className="site-cut" x1={l.anchorX} x2={l.anchorX} y1={layout.backboneY - 6} y2={layout.backboneY + 6} />
-                    <polyline points={leader(l.anchorX, layout.backboneY + 6, l.left, l.width, y - 7)} />
+                    <line className="site-cut" x1={l.anchorX} x2={l.anchorX} y1={layout.backboneY - layout.clear} y2={layout.backboneY + layout.clear} />
+                    <polyline points={leader(l.anchorX, layout.backboneY + layout.clear, l.left, l.width, y - 7)} />
                     <text className="linear-label" x={l.left} y={y} dy="0.35em">
                       <tspan className="site-name">{site.group.names[0]}</tspan>
                       <tspan className="site-position"> ({formatBp(cutPosition(site) || seqLen)})</tspan>
@@ -315,10 +339,10 @@ export function LinearMap() {
 
           {/* Backbone: both strands, with the ends marked. */}
           <g className="linear-backbone">
-            <line className="backbone" x1={layout.x(0)} x2={layout.x(seqLen)} y1={layout.backboneY - 2} y2={layout.backboneY - 2} />
-            <line className="backbone" x1={layout.x(0)} x2={layout.x(seqLen)} y1={layout.backboneY + 2} y2={layout.backboneY + 2} />
-            <line className="backbone" x1={layout.x(0)} x2={layout.x(0)} y1={layout.backboneY - 5} y2={layout.backboneY + 5} />
-            <line className="backbone" x1={layout.x(seqLen)} x2={layout.x(seqLen)} y1={layout.backboneY - 5} y2={layout.backboneY + 5} />
+            <line className="backbone" style={{ strokeWidth: 1.2 * layout.thick }} x1={layout.x(0)} x2={layout.x(seqLen)} y1={layout.backboneY - 2 * layout.thick} y2={layout.backboneY - 2 * layout.thick} />
+            <line className="backbone" style={{ strokeWidth: 1.2 * layout.thick }} x1={layout.x(0)} x2={layout.x(seqLen)} y1={layout.backboneY + 2 * layout.thick} y2={layout.backboneY + 2 * layout.thick} />
+            <line className="backbone" style={{ strokeWidth: 1.2 * layout.thick }} x1={layout.x(0)} x2={layout.x(0)} y1={layout.backboneY - 5 * layout.thick} y2={layout.backboneY + 5 * layout.thick} />
+            <line className="backbone" style={{ strokeWidth: 1.2 * layout.thick }} x1={layout.x(seqLen)} x2={layout.x(seqLen)} y1={layout.backboneY - 5 * layout.thick} y2={layout.backboneY + 5 * layout.thick} />
           </g>
 
           {/* Ticks and position numbers under the line */}
@@ -327,8 +351,8 @@ export function LinearMap() {
               const tx = layout.x(i === 0 ? 0 : p);
               return (
                 <g key={`${i}-${p}`}>
-                  <line x1={tx} x2={tx} y1={layout.backboneY + 6} y2={layout.backboneY + 11} />
-                  <text x={tx} y={layout.backboneY + 20} dy="0.35em" textAnchor="middle">
+                  <line x1={tx} x2={tx} y1={layout.backboneY + layout.clear} y2={layout.backboneY + layout.clear + 5} />
+                  <text x={tx} y={layout.backboneY + layout.clear + 14} dy="0.35em" textAnchor="middle">
                     {formatBp(p)}
                   </text>
                 </g>
@@ -403,16 +427,16 @@ export function LinearMap() {
                     className="map-feature-gap"
                     x1={Math.min(gap.x0, gap.x1)}
                     x2={Math.max(gap.x0, gap.x1)}
-                    y1={y + LINEAR.band / 2}
-                    y2={y + LINEAR.band / 2}
+                    y1={y + layout.band / 2}
+                    y2={y + layout.band / 2}
                     stroke={fill}
-                    strokeWidth={1.5}
+                    strokeWidth={1.5 * layout.thick}
                   />
                 ))}
                 {d.blocks.map((b, i) => (
                   <path
                     key={i}
-                    d={bandPath(b.x0, b.x1, y, LINEAR.band, b.head)}
+                    d={bandPath(b.x0, b.x1, y, layout.band, b.head, LINEAR.head * layout.thick)}
                     fill={fill}
                     stroke={active ? "var(--accent)" : "rgba(0,0,0,0.35)"}
                     strokeWidth={active ? 2 : 0.75}
@@ -421,9 +445,10 @@ export function LinearMap() {
                 {d.insideLabel && (
                   <text
                     className="inside-label"
+                    style={{ fontSize: 11 * layout.thick }}
                     fill={textColorOn(fill)}
                     x={(d.blocks[0].x0 + d.blocks[0].x1) / 2 + (d.blocks[0].head === "end" ? -3 : d.blocks[0].head === "start" ? 3 : 0)}
-                    y={y + LINEAR.band / 2}
+                    y={y + layout.band / 2}
                     dy="0.35em"
                     textAnchor="middle"
                   >

@@ -43,6 +43,7 @@ function stepTextSize(direction: 1 | -1) {
   // The Reads tab has a text size of its own.
   const doc = activeDocStore()?.getState();
   if (doc?.view === "sequencing") doc.stepReadsTextSize(direction);
+  else if (doc?.view === "map") doc.stepMapZoom(direction);
   else doc?.stepTextSize(direction);
 }
 

@@ -11,7 +11,8 @@ export function SideTools() {
   const showOrfs = useDoc((s) => s.showOrfs);
   const showTranslations = useDoc((s) => s.showTranslations);
   const orfMinLength = useDoc((s) => s.orfMinLength);
-  const { toggleOrfs, toggleTranslations } = store.getState();
+  const { toggleOrfs } = store.getState();
+  const showing = showOrfs || showTranslations;
   const [optionsOpen, setOptionsOpen] = useState(false);
 
   return (
@@ -22,10 +23,10 @@ export function SideTools() {
         <>
       <div className="tool-with-options">
         <button
-          className={showOrfs ? "active" : ""}
-          aria-pressed={showOrfs}
+          className={showing ? "active" : ""}
+          aria-pressed={showing}
           onClick={toggleOrfs}
-          title={showOrfs ? "Hide open reading frames" : `Translate: show open reading frames longer than ${orfMinLength} amino acids`}
+          title={showing ? "Hide translations" : `Translate: show all open reading frames of at least ${orfMinLength} amino acids`}
         >
           <OrfIcon />
         </button>
@@ -42,14 +43,6 @@ export function SideTools() {
         </button>
         {optionsOpen && <OrfOptions onClose={() => setOptionsOpen(false)} />}
       </div>
-      <button
-        className={showTranslations ? "active" : ""}
-        aria-pressed={showTranslations}
-        onClick={toggleTranslations}
-        title={showTranslations ? "Hide translations of all CDS features" : "Show translations of all CDS features"}
-      >
-        <FeatureTranslationIcon />
-      </button>
         </>
       )}
     </nav>
@@ -205,13 +198,20 @@ const FORWARD = [1, 2, 3];
 const REVERSE = [-1, -2, -3];
 const frameName = (f: number) => (f > 0 ? `+${f}` : `−${-f}`);
 
-/** Dropdown with the ORF criteria: which frames, and the minimum length. */
+/**
+ * Dropdown with the ORF criteria: all six frames or just the ticked ones, and
+ * the minimum length. The frame boxes are empty while all ORFs are shown, so
+ * ticking +1 then shows frame +1 alone.
+ */
 export function OrfOptions({ onClose }: { onClose: () => void }) {
   const store = useDocStore();
   const showOrfs = useDoc((s) => s.showOrfs);
-  const frames = useDoc((s) => s.orfFrames);
+  const orfFrames = useDoc((s) => s.orfFrames);
   const minLength = useDoc((s) => s.orfMinLength);
-  const { toggleOrfs, setOrfFrames, setOrfMinLength } = store.getState();
+  const showTranslations = useDoc((s) => s.showTranslations);
+  const { toggleTranslations, setOrfFrames, setOrfMinLength } = store.getState();
+  const showAll = showOrfs && orfFrames.length === ALL_FRAMES.length;
+  const frames = showOrfs && !showAll ? orfFrames : [];
   const [lengthText, setLengthText] = useState(String(minLength));
   const panel = useRef<HTMLDivElement>(null);
 
@@ -245,7 +245,7 @@ export function OrfOptions({ onClose }: { onClose: () => void }) {
   const group = (label: string, list: number[], color: string) => {
     const on = list.filter((f) => frames.includes(f)).length;
     return (
-      <fieldset className="frame-group" disabled={!showOrfs}>
+      <fieldset className="frame-group">
         <label className="group-label">
           <input
             type="checkbox"
@@ -273,17 +273,17 @@ export function OrfOptions({ onClose }: { onClose: () => void }) {
   return (
     <div className="popover orf-options" ref={panel} role="dialog" aria-label="Open reading frame options">
       <label className="popover-row">
-        <input type="checkbox" checked={showOrfs} onChange={toggleOrfs} />
-        <strong>Show open reading frames</strong>
+        <input type="checkbox" checked={showAll} onChange={() => setOrfFrames(showAll ? [] : [...ALL_FRAMES])} />
+        <strong>Show all open reading frames</strong>
       </label>
       <p className="popover-hint">
-        Every ATG to the next in-frame stop codon (TAA, TAG, TGA), on both strands, longer than the length below.
+        Every ATG to the next in-frame stop codon (TAA, TAG, TGA), in all six frames, at least as long as the length below.
       </p>
-      <p className="popover-section">Only show these frames (optional)</p>
+      <p className="popover-section">Or show only these frames</p>
       {group("Forward frames", FORWARD, PROTEIN_COLORS.forward)}
       {group("Reverse frames", REVERSE, PROTEIN_COLORS.reverse)}
       <label className="popover-row length-row">
-        Longer than
+        At least
         <input
           type="number"
           min={1}
@@ -293,6 +293,10 @@ export function OrfOptions({ onClose }: { onClose: () => void }) {
           onChange={(e) => onLength(e.target.value)}
         />
         amino acids
+      </label>
+      <label className="popover-row cds-row">
+        <input type="checkbox" checked={showTranslations} onChange={toggleTranslations} />
+        <strong>Show annotated CDS only</strong>
       </label>
     </div>
   );
@@ -318,19 +322,6 @@ function OrfIcon() {
       <path d="M5 9.5 V11 H19 V9.5 M12 11 V12.5" strokeLinecap="round" />
       <text x="12" y="21.5" textAnchor="middle" fontSize="9" fontWeight="700" fill="currentColor" stroke="none" fontFamily="var(--font)">
         M
-      </text>
-    </svg>
-  );
-}
-
-/** A feature arrow with an amino-acid strip under it. */
-function FeatureTranslationIcon() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="M2.5 4 H17 L21.5 8 L17 12 H2.5 Z" strokeLinejoin="round" />
-      <rect x="2.5" y="15" width="19" height="6.5" rx="1.5" />
-      <text x="12" y="20.6" textAnchor="middle" fontSize="6" fontWeight="700" fill="currentColor" stroke="none" fontFamily="var(--font)">
-        M K V
       </text>
     </svg>
   );

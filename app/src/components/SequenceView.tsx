@@ -163,6 +163,7 @@ export function SequenceView() {
   const [hoveredSite, setHoveredSite] = useState<number | null>(null);
   const lastPrimerClick = useRef<{ index: number; at: number } | null>(null);
   const lastFeatureClick = useRef<{ index: number; at: number } | null>(null);
+  const lastAaClick = useRef<{ codons: Codon[]; at: number } | null>(null);
   const showPrimers = useDoc((s) => s.showPrimers);
   const selectedPrimer = useDoc((s) => s.selectedPrimer);
   const hoveredPrimer = useDoc((s) => s.hoveredPrimer);
@@ -417,8 +418,15 @@ export function SequenceView() {
       // Clicking an enzyme selects its recognition site.
       const site = sites[d.site];
       select({ start: site.start, end: site.end > seqLen ? site.end - seqLen : site.end });
-    } else if (d.aa) selectCodons([d.aa.codons[d.aa.index]]);
-    else if (d.feature != null) {
+    } else if (d.aa) {
+      // A click picks one amino acid; a second on the same translation takes
+      // all of it (clicks counted here, see the primer note above).
+      const now = Date.now();
+      const again = lastAaClick.current;
+      const twice = again != null && again.codons === d.aa.codons && now - again.at < 500;
+      lastAaClick.current = twice ? null : { codons: d.aa.codons, at: now };
+      selectCodons(twice ? d.aa.codons : [d.aa.codons[d.aa.index]]);
+    } else if (d.feature != null) {
       // A second click on the same feature opens it for editing (see the primer note above).
       const now = Date.now();
       const again = lastFeatureClick.current;
@@ -490,11 +498,13 @@ export function SequenceView() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onDoubleClick={(e) => {
+          // Amino acids: the second click has already selected the whole translation.
+          if ((e.target as Element).closest("[data-aa-source]")) return;
           const primer = (e.target as Element).closest("[data-primer]")?.getAttribute("data-primer");
           if (primer != null) return openPrimerDialog({ mode: "edit", index: Number(primer) });
           const index = (e.target as Element).closest("[data-feature]")?.getAttribute("data-feature");
           if (index != null) return store.getState().openFeatureDialog({ mode: "edit", index: Number(index) });
-          // An ORF strip: a click picks one amino acid, a double-click takes the whole ORF.
+          // An ORF strip, between its amino acids.
           const orfAttr = (e.target as Element).closest("[data-orf]")?.getAttribute("data-orf");
           if (orfAttr != null) {
             const orf = orfs[Number(orfAttr)];

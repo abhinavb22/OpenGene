@@ -26,9 +26,9 @@ describe("findOrfs", () => {
     expect(orf.codons[0].positions).toEqual([192, 191, 190]);
   });
 
-  it("requires more than 50 amino acids", () => {
-    const short = "ATG" + "GCT".repeat(49) + "TAA"; // 50 aa
-    const just = "ATG" + "GCT".repeat(50) + "TAA"; // 51 aa
+  it("requires at least 50 amino acids", () => {
+    const short = "ATG" + "GCT".repeat(48) + "TAA"; // 49 aa
+    const just = "ATG" + "GCT".repeat(49) + "TAA"; // 50 aa
     expect(findOrfs(filler(5) + short + filler(5), "linear", 50)).toHaveLength(0);
     expect(findOrfs(filler(5) + just + filler(5), "linear", 50)).toHaveLength(1);
   });
@@ -51,6 +51,16 @@ describe("findOrfs", () => {
     expect(findOrfs(seq, "linear", 50)).toHaveLength(0);
   });
 
+  it("keeps a later ATG when the first is over a whole circle from its stop", () => {
+    // 181 bp, so the second lap reads two bases out of step and meets the TAA
+    // at 5: 189 bp on from the ATG at 0 (too far), 129 bp on from the one at 60.
+    const seq = "ATGCCTAA" + filler(52) + "ATG" + filler(118);
+    expect(seq.length).toBe(181);
+    const orfs = findOrfs(seq, "circular", 10);
+    expect(orfs).toHaveLength(1);
+    expect(orfs[0]).toMatchObject({ frame: 1, start: 60, end: 189, length: 42 });
+  });
+
   it("finds AmpR and URA3 in the sample plasmid", () => {
     const orfs = findOrfs(record.sequence, record.topology, 75);
     const amp = orfs.find((o) => o.strand === "forward" && o.start === 5432);
@@ -67,7 +77,7 @@ describe("orfsFor", () => {
     expect(forward.length).toBeGreaterThan(0);
     expect(forward.every((o) => o.strand === "forward")).toBe(true);
     expect(orfsFor(record, [-1], 75).every((o) => o.frame === -1)).toBe(true);
-    expect(all.every((o) => o.length > 75)).toBe(true);
+    expect(all.every((o) => o.length >= 75)).toBe(true);
     expect(orfsFor(record, [1, 2, 3, -1, -2, -3], 30).length).toBeGreaterThan(all.length);
   });
 });

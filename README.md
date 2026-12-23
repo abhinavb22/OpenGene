@@ -620,7 +620,7 @@ File → Save Workspace… (or Save… in the workspace panel) writes one self-c
 
 - The Features window lists Edit, Duplicate and Delete against every feature (double-clicking a row edits it too), and has an **Add Feature…** button, so the actions the sequence view hides behind a double-click are in plain sight. Duplicate makes a copy on the same bases, named `<name> copy`.
 - Zooming the sequence view now grows everything in a row, not just the bases: feature bars and their names, protein tracks and codon numbers, ORF strips, enzyme names and primers all scale with the text size.
-- The Map tab has its own zoom (− 100% + in the corner, up to 600%). The map is drawn on a larger canvas and the pane scrolls over it, so a crowded plasmid or a long linear map can be read; the percentage button fits it back to the pane.
+- The Map tab has its own zoom (a slider in the header, in place of the text size, with + and − buttons, up to 1000%; also ⌘+ / ⌘−, or a trackpad pinch over the map). A linear map is drawn wider and the pane scrolls over it; a circular map grows around its top (see "Zooming and turning the circular map"). Clicking the percentage fits it back to the pane.
 - A primer that carries a point change is now shown annealed over the mismatch, with the mismatching bases in red on the sequence view and in the primer dialog ("1 base of this primer does not match…"). A real 5′ overhang is still treated as an overhang: the extension only counts when nearly all of the remaining primer matches. The Primers window shows ⚠ with the number of bases that differ.
 - Hovering the sequence shows the position of the base under the pointer.
 - Double-clicking an ORF selects the whole reading frame (a single click still picks one amino acid).
@@ -647,3 +647,24 @@ The alignment behind it allows gaps: up to 60 bases of template may be skipped
 (a deletion the primer carries), and primer bases with nothing to pair with sit
 over the join (an insertion). No gap may open within 8 bases of the 3′ end, so
 the bases that prime always pair in one piece.
+
+## Zooming and turning the circular map
+
+The zoom slider on a circular map grows the circle around its top, which starts
+at base 1, instead of enlarging the whole canvas. Scrolling over the map turns
+it, at any zoom, so zooming always closes in on whatever has been scrolled to
+the top. This replaces the rotate button. Clicking the percentage goes back to the
+whole map with base 1 at the top. Zoomed in, names sit beside their features;
+one with no room is left out until the map is zoomed further, but its mark stays.
+
+Double-clicking an amino acid in a translation (an ORF strip or a CDS) selects the
+whole translated region; a single click still picks the one codon.
+
+Zooming the map also thickens the feature bars (with the names in them) and the DNA line, much more gently
+than the zoom itself: evenly from their normal size at 100% to double at 1000%.
+
+Open reading frames run from a start codon (ATG) to a stop and are at least the set length (75 amino acids by
+default). "Show all" covers all six frames; ticking +1, +2, +3, −1, −2 or −3 shows only the ticked frames.
+
+Translations of annotated CDS features are in the same ORF button's options, as "Show annotated CDS only". It
+replaces the ORFs while it is on.

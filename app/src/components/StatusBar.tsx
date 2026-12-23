@@ -38,7 +38,7 @@ export function StatusBar() {
         {formatBp(seqLen)} bp · {record.topology} · {record.features.filter((f) => f.kind !== "source").length} features ·
         GC {gcPercent(record.sequence).toFixed(1)}%
         {doc.recordCount > 1 && ` · showing record 1 of ${doc.recordCount}`}
-        {showOrfs && view === "sequence" && ` · ${orfsFor(record, orfFrames, orfMinLength).length} ORFs longer than ${orfMinLength} aa`}
+        {showOrfs && view === "sequence" && ` · ${orfsFor(record, orfFrames, orfMinLength).length} ORFs of at least ${orfMinLength} aa`}
       </span>
       {warnings.length > 0 && (
         <span className="warning" title={warnings.join("\n")}>

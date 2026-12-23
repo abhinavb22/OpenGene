@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useDoc, useDocStore } from "../store";
 import type { Feature } from "../types";
 import {
@@ -8,10 +8,14 @@ import {
   assignLanes,
   niceTickStep,
   placeLabels,
+  placeLabelsAlongArc,
   polar,
   positionAtAngle,
   textArcPath,
+  visibleHalfAngle,
+  visiblePart,
   type LabelRequest,
+  mapThickness,
 } from "../lib/circularLayout";
 import {
   featureArcs,
@@ -22,9 +26,8 @@ import {
   selectionRanges,
   textColorOn,
 } from "../lib/seq";
-import { useElementSize, useTextWidth } from "../lib/hooks";
+import { useElementSize, usePinchZoom, useTextWidth } from "../lib/hooks";
 import { FeatureTooltip } from "./FeatureTooltip";
-import { MapZoom } from "./MapZoom";
 import { useSites } from "./useSites";
 import { cutPosition, siteDescription } from "../lib/enzymes";
 import { PRIMER_COLOR, primerStats, primerTail } from "../lib/primers";
@@ -36,14 +39,17 @@ const PRIMER_ID = 2_000_000;
 /** How far inside the backbone the primer ring sits. */
 const PRIMER_INSET = 16;
 
+const OUTSIDE_FONT = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, sans-serif';
 const INSIDE_FONT = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, sans-serif';
-const BAND = 14;
+const BAND = 16.1;
 /**
  * Shift from the middle of a label to its baseline: about half the height of
  * a capital letter (0.36em of the 11px inside-label font).
  */
 const INSIDE_BASELINE_SHIFT = 11 * 0.36;
-const LANE_GAP = 18;
+const LANE_GAP = 20.1;
+/** Length of a feature's arrowhead. */
+const ARROW_HEAD = 9;
 const LINE_HEIGHT = 16;
 const TAU = Math.PI * 2;
 
@@ -55,8 +61,8 @@ interface DrawnFeature {
   arcs: { a0: number; a1: number; head: "none" | "start" | "end" }[];
   /** Gaps between the pieces, drawn as a thin line along the ring. */
   gaps: { a0: number; a1: number }[];
-  /** Middle of the whole feature, for its label. */
-  midAngle: number;
+  /** The part of the feature its label is centred on: what is in view of it. */
+  labelArc: { a0: number; a1: number };
   insideLabel: boolean;
 }
 
@@ -70,6 +76,7 @@ export function PlasmidMap() {
 
   const [containerRef, size] = useElementSize<HTMLDivElement>();
   const measureInside = useTextWidth(INSIDE_FONT);
+  const measureOutside = useTextWidth(OUTSIDE_FONT);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const lastPrimerClick = useRef<{ index: number; at: number } | null>(null);
   const lastFeatureClick = useRef<{ index: number; at: number } | null>(null);
@@ -82,20 +89,13 @@ export function PlasmidMap() {
   const hoveredPrimer = useDoc((s) => s.hoveredPrimer);
   const { selectPrimer, hoverPrimer, openPrimerDialog } = store.getState();
   const primers = useMemo(() => (showPrimers ? record.primers : []), [record.primers, showPrimers]);
-  // Zooming draws the map on a bigger canvas and lets the pane scroll over it.
-  const [zoom, setZoom] = useState(1);
-  const width = size.width * zoom;
-  const height = size.height * zoom;
+  // Zooming grows the circle but keeps its top in view, so the map opens up
+  // around whatever is at 12 o'clock: base 1, until the map is scrolled round.
+  const zoom = useDoc((s) => s.mapZoom);
+  const { width, height } = size;
   const cx = width / 2;
-  const cy = height / 2;
   // The map can be turned for viewing; the sequence itself is not touched.
-  const [rot, setRot] = useState(0);
-  const [rotating, setRotating] = useState(false);
-  const spin = useRef<{ from: number; rot: number } | null>(null);
-  const rawAngle = (e: ReactPointerEvent) => {
-    const box = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-    return angleAt(cx, cy, { x: e.clientX - box.left, y: e.clientY - box.top });
-  };
+  const rot = useDoc((s) => s.mapTurn);
   const angleOf = (position: number, len: number) => baseAngleOf(position, len) + rot;
 
   const layout = useMemo(() => {
@@ -111,15 +111,27 @@ export function PlasmidMap() {
     const laneCount = Math.max(1, ...lanes.map((l) => l + 1));
 
     // Leave room around the circle for the outer rings and the label columns.
-    const radius = Math.max(
+    const restRadius = Math.max(
       70,
       // The circle has a resting size; zooming in is what grows it past that.
-      Math.min(height / 2 - 40 - (laneCount - 1) * LANE_GAP, width / 2 - 190 - (laneCount - 1) * LANE_GAP, 300 * zoom),
+      Math.min(height / 2 - 40 - (laneCount - 1) * LANE_GAP, width / 2 - 190 - (laneCount - 1) * LANE_GAP, 300),
     );
+    const radius = restRadius * zoom;
+    // Bars and backbone thicken with zoom; the gap between lanes stays, and what
+    // sits inside the backbone moves in by as much as the bars grew that way.
+    const thick = mapThickness(zoom);
+    const band = BAND * thick;
+    const laneGap = LANE_GAP + band - BAND;
+    const inset = (band - BAND) / 2;
+    // The top of the circle eases down as the map grows, making room for labels above it.
+    const restTop = height / 2 - restRadius;
+    const top = restTop + (Math.max(restTop, height * 0.42) - restTop) * (1 - 1 / zoom);
+    const cy = top + radius;
+    const zoomed = zoom > 1;
 
     const drawn: DrawnFeature[] = shown.map((f, k) => {
       const lane = lanes[k];
-      const r = radius + lane * LANE_GAP;
+      const r = radius + lane * laneGap;
       const directional = isDirectional(f.feature);
       const arcs = f.arcs.map((arc) => ({
         a0: angleOf(arc.start, seqLen),
@@ -131,8 +143,9 @@ export function PlasmidMap() {
       }));
       const a0 = arcs[0].a0;
       const a1 = arcs[arcs.length - 1].a1;
-      const longest = Math.max(...arcs.map((a) => a.a1 - a.a0));
-      const room = longest * r - (directional ? 12 : 4);
+      const whole = { a0, a1 };
+      const labelArc = (zoomed && visiblePart(a0, a1, visibleHalfAngle(r, cy, width, height))) || whole;
+      const room = (labelArc.a1 - labelArc.a0) * r - (directional ? 3 + ARROW_HEAD * thick : 4);
       return {
         index: f.index,
         feature: f.feature,
@@ -140,16 +153,16 @@ export function PlasmidMap() {
         radius: r,
         arcs,
         gaps: featureGaps(f.feature, seqLen).map((g) => ({ a0: angleOf(g.start, seqLen), a1: angleOf(g.end, seqLen) })),
-        midAngle: (a0 + a1) / 2,
-        insideLabel: arcs.length === 1 && measureInside(f.feature.label) + 10 < room,
+        labelArc,
+        insideLabel: arcs.length === 1 && measureInside(f.feature.label) * thick + 10 < room,
       };
     });
 
-    const outerRadius = radius + (laneCount - 1) * LANE_GAP + BAND / 2;
+    const outerRadius = radius + (laneCount - 1) * laneGap + band / 2;
     const labelRadius = outerRadius + 26;
     const requests: LabelRequest[] = drawn
       .filter((d) => !d.insideLabel)
-      .map((d) => ({ id: d.index, angle: d.midAngle % TAU, anchorRadius: d.radius + BAND / 2 }));
+      .map((d) => ({ id: d.index, angle: ((d.labelArc.a0 + d.labelArc.a1) / 2) % TAU, anchorRadius: d.radius + band / 2 }));
     // Restriction sites share the label columns, their leaders starting at the backbone.
     sites.forEach((site, k) =>
       requests.push({ id: SITE_ID + k, angle: angleOf(cutPosition(site), seqLen) % TAU, anchorRadius: radius }),
@@ -157,21 +170,51 @@ export function PlasmidMap() {
     // Primers get a label too, anchored on their own ring inside the backbone.
     primers.forEach((primer, k) => {
       const mid = (angleOf(primer.start, seqLen) + angleOf(primer.end, seqLen)) / 2;
-      requests.push({ id: PRIMER_ID + k, angle: mid % TAU, anchorRadius: radius - PRIMER_INSET });
+      requests.push({ id: PRIMER_ID + k, angle: mid % TAU, anchorRadius: radius - PRIMER_INSET - inset });
     });
+    const labelText = (id: number) => {
+      if (id >= PRIMER_ID) return primers[id - PRIMER_ID].name;
+      if (id < SITE_ID) return record.features[id].label;
+      const site = sites[id - SITE_ID];
+      return `${site.group.names[0]} (${formatBp(cutPosition(site) || seqLen)})`;
+    };
     // Tighter lines when a side is crowded.
     const perSide = Math.max(...[true, false].map((right) => requests.filter((r) => (Math.sin(r.angle) >= 0) === right).length), 1);
     const lineHeight = Math.max(11, Math.min(LINE_HEIGHT, (height - 24) / perSide));
-    const labels = placeLabels(requests, cx, cy, labelRadius, lineHeight, 12, height - 12);
+    const labels = zoomed
+      ? placeLabelsAlongArc(requests, (id) => measureOutside(labelText(id)), cx, cy, labelRadius, LINE_HEIGHT, width, height)
+      : placeLabels(requests, cx, cy, labelRadius, lineHeight, 12, height - 12);
 
-    const step = niceTickStep(seqLen);
-    const ticks: number[] = [];
+    // More numbers as the map grows, and base 1 marked once there is room for it.
+    const step = Math.ceil(niceTickStep(seqLen / zoom));
+    const ticks: number[] = zoomed ? [0] : [];
     for (let p = step; p < seqLen; p += step) ticks.push(p);
     if (seqLen - ticks[ticks.length - 1] < step * 0.4) ticks.pop();
 
-    return { radius, outerRadius, drawn, labels, ticks };
+    return { cy, radius, thick, band, inset, outerRadius, drawn, labels, ticks };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [record, seqLen, width, height, cx, cy, measureInside, sites, primers, rot]);
+  }, [record, seqLen, width, height, cx, zoom, measureInside, measureOutside, sites, primers, rot]);
+  const cy = layout?.cy ?? height / 2;
+
+  // Scrolling over the map turns it. The listener is added by hand because
+  // React's own wheel handler is passive and cannot stop the page scrolling.
+  const radius = layout?.radius ?? 0;
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !radius) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const pixels = e.deltaMode === 1 ? delta * 16 : e.deltaMode === 2 ? delta * 400 : delta;
+      // The top of the circle moves as far as the scroll did, at any zoom.
+      const { mapTurn, setMapTurn } = store.getState();
+      setMapTurn((((mapTurn - pixels / radius) % TAU) + TAU) % TAU);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [containerRef, radius, store]);
+  usePinchZoom(containerRef, seqLen > 0, () => store.getState().mapZoom, (z) => store.getState().setMapZoom(z));
 
   // ------------------------------------------------------------ dragging
   const drag = useRef<{
@@ -191,11 +234,6 @@ export function PlasmidMap() {
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (e.button !== 0) return;
-    if (rotating) {
-      spin.current = { from: rawAngle(e), rot };
-      e.currentTarget.setPointerCapture(e.pointerId);
-      return;
-    }
     const angle = pointAngle(e);
     const featureAttr = (e.target as Element).closest("[data-feature]")?.getAttribute("data-feature");
     const siteAttr = (e.target as Element).closest("[data-site]")?.getAttribute("data-site");
@@ -215,10 +253,6 @@ export function PlasmidMap() {
   const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     setPointer({ x: e.clientX - box.left, y: e.clientY - box.top });
-    if (spin.current) {
-      setRot((spin.current.rot + rawAngle(e) - spin.current.from + 2 * TAU) % TAU);
-      return;
-    }
     const d = drag.current;
     if (!d) return;
     const angle = pointAngle(e);
@@ -237,10 +271,6 @@ export function PlasmidMap() {
   };
 
   const onPointerUp = () => {
-    if (spin.current) {
-      spin.current = null;
-      return;
-    }
     const d = drag.current;
     drag.current = null;
     if (!d || d.moved) return;
@@ -272,28 +302,15 @@ export function PlasmidMap() {
 
   if (seqLen === 0) return <div className="empty-note">This record has no sequence to draw.</div>;
 
+  const titleY = Math.min(cy, Math.max(height / 2, height - 60));
   const hovered = hoveredFeature != null ? record.features[hoveredFeature] : null;
 
   return (
     <div className="map-container" ref={containerRef}>
-      <MapZoom zoom={zoom} setZoom={setZoom} />
-      <button
-        className={`map-rotate${rotating ? " on" : ""}`}
-        aria-label="Rotate map"
-        aria-pressed={rotating}
-        title={rotating ? "Turn the map by dragging it. Click to stop rotating." : "Rotate the map: click, then drag it round. The sequence is not changed."}
-        onClick={() => setRotating((on) => !on)}
-        onDoubleClick={() => setRot(0)}
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-          <path d="M13 8a5 5 0 1 1-1.8-3.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          <path d="M12.6 1.8v3h-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      <div className={`map-scroll${zoom > 1 ? " zoomed" : ""}`}>
+      <div className="map-scroll">
       {layout && (
         <svg
-          className={`plasmid-map${rotating ? " rotating" : ""}`}
+          className="plasmid-map"
           width={width}
           height={height}
           onPointerDown={onPointerDown}
@@ -322,7 +339,7 @@ export function PlasmidMap() {
           {/* Selection wedge, drawn first so features sit on top of it. */}
           {selection &&
             (selection.start === selection.end ? (
-              <Caret cx={cx} cy={cy} r0={layout.radius - 46} r1={layout.outerRadius + 6} angle={angleOf(selection.start, seqLen)} />
+              <Caret cx={cx} cy={cy} r0={layout.radius - layout.inset - 46} r1={layout.outerRadius + 6} angle={angleOf(selection.start, seqLen)} />
             ) : (
               selectionRanges(selection, seqLen).map(([s, e], i) => (
                 <path
@@ -331,8 +348,8 @@ export function PlasmidMap() {
                   d={arcBandPath(
                     cx,
                     cy,
-                    (layout.radius - 46 + layout.outerRadius + 6) / 2,
-                    layout.outerRadius + 6 - (layout.radius - 46),
+                    (layout.radius - layout.inset - 46 + layout.outerRadius + 6) / 2,
+                    layout.outerRadius + 6 - (layout.radius - layout.inset - 46),
                     angleOf(s, seqLen),
                     angleOf(e, seqLen),
                     "none",
@@ -347,7 +364,7 @@ export function PlasmidMap() {
               const label = layout.labels.find((l) => l.id === PRIMER_ID + k);
               const forward = primer.strand === "forward";
               const tail = primerTail(primer);
-              const r = layout.radius - PRIMER_INSET;
+              const r = layout.radius - PRIMER_INSET - layout.inset;
               const a0 = angleOf(primer.start, seqLen);
               const a1 = angleOf(primer.end, seqLen);
               const tailAngle = (tail.length / seqLen) * TAU;
@@ -390,48 +407,50 @@ export function PlasmidMap() {
 
           {/* Restriction sites: a cut mark on the backbone and a leader to the name, under the features. */}
           <g className="map-sites">
-            {layout.labels
-              .filter((l) => l.id >= SITE_ID && l.id < PRIMER_ID)
-              .map((l) => {
-                const k = l.id - SITE_ID;
-                const site = sites[k];
-                const a = angleOf(cutPosition(site), seqLen);
-                const m0 = polar(cx, cy, layout.radius - 6, a);
-                const m1 = polar(cx, cy, layout.radius + 6, a);
-                const position = cutPosition(site) || seqLen;
-                const several = sites.filter((s) => s.group === site.group).length > 1;
-                return (
-                  <g key={l.id} data-site={k} className={`site-label${several ? "" : " unique"}`}>
-                    <title>{siteDescription(site, seqLen)}</title>
-                    <line className="site-cut" x1={m0.x} y1={m0.y} x2={m1.x} y2={m1.y} />
-                    <polyline
-                      points={`${l.anchor.x},${l.anchor.y} ${l.elbow.x},${l.elbow.y} ${l.x - (l.side === "right" ? 3 : -3)},${l.y}`}
-                    />
-                    <text x={l.x} y={l.y} dy="0.35em" textAnchor={l.side === "right" ? "start" : "end"}>
-                      <tspan className="site-name">{site.group.names[0]}</tspan>
-                      <tspan className="site-position"> ({formatBp(position)})</tspan>
-                    </text>
-                  </g>
-                );
-              })}
+            {sites.map((site, k) => {
+              // Zoomed in, a name that is out of view or has no room is left out; its mark stays.
+              const l = layout.labels.find((label) => label.id === SITE_ID + k);
+              const a = angleOf(cutPosition(site), seqLen);
+              const m0 = polar(cx, cy, layout.radius - 6 * layout.thick, a);
+              const m1 = polar(cx, cy, layout.radius + 6 * layout.thick, a);
+              const position = cutPosition(site) || seqLen;
+              const several = sites.filter((s) => s.group === site.group).length > 1;
+              return (
+                <g key={k} data-site={k} className={`site-label${several ? "" : " unique"}`}>
+                  <title>{siteDescription(site, seqLen)}</title>
+                  <line className="site-cut" x1={m0.x} y1={m0.y} x2={m1.x} y2={m1.y} />
+                  {l && (
+                    <>
+                      <polyline
+                        points={`${l.anchor.x},${l.anchor.y} ${l.elbow.x},${l.elbow.y} ${l.x - (l.side === "right" ? 3 : -3)},${l.y}`}
+                      />
+                      <text x={l.x} y={l.y} dy="0.35em" textAnchor={l.side === "right" ? "start" : "end"}>
+                        <tspan className="site-name">{site.group.names[0]}</tspan>
+                        <tspan className="site-position"> ({formatBp(position)})</tspan>
+                      </text>
+                    </>
+                  )}
+                </g>
+              );
+            })}
           </g>
 
           {/* Backbone */}
-          <circle className="backbone" cx={cx} cy={cy} r={layout.radius - 2} />
-          <circle className="backbone" cx={cx} cy={cy} r={layout.radius + 2} />
+          <circle className="backbone" cx={cx} cy={cy} r={layout.radius - 2 * layout.thick} style={{ strokeWidth: 1.2 * layout.thick }} />
+          <circle className="backbone" cx={cx} cy={cy} r={layout.radius + 2 * layout.thick} style={{ strokeWidth: 1.2 * layout.thick }} />
 
           {/* Ticks and position numbers inside the circle */}
           <g className="ticks">
             {layout.ticks.map((p) => {
               const a = angleOf(p, seqLen);
-              const t0 = polar(cx, cy, layout.radius - 10, a);
-              const t1 = polar(cx, cy, layout.radius - 16, a);
-              const t = polar(cx, cy, layout.radius - 30, a);
+              const t0 = polar(cx, cy, layout.radius - layout.inset - 10, a);
+              const t1 = polar(cx, cy, layout.radius - layout.inset - 16, a);
+              const t = polar(cx, cy, layout.radius - layout.inset - 30, a);
               return (
                 <g key={p}>
                   <line x1={t0.x} y1={t0.y} x2={t1.x} y2={t1.y} />
                   <text x={t.x} y={t.y} dy="0.35em" textAnchor="middle">
-                    {formatBp(p)}
+                    {formatBp(p || 1)}
                   </text>
                 </g>
               );
@@ -461,14 +480,14 @@ export function PlasmidMap() {
                       d={`M ${p0.x} ${p0.y} A ${d.radius} ${d.radius} 0 ${large} 1 ${p1.x} ${p1.y}`}
                       fill="none"
                       stroke={fill}
-                      strokeWidth={1.5}
+                      strokeWidth={1.5 * layout.thick}
                     />
                   );
                 })}
                 {d.arcs.map((arc, i) => (
                   <path
                     key={i}
-                    d={arcBandPath(cx, cy, d.radius, BAND, arc.a0, arc.a1, arc.head)}
+                    d={arcBandPath(cx, cy, d.radius, layout.band, arc.a0, arc.a1, arc.head, ARROW_HEAD * layout.thick)}
                     fill={fill}
                     stroke={active ? "var(--accent)" : "rgba(0,0,0,0.35)"}
                     strokeWidth={active ? 2 : 0.75}
@@ -476,8 +495,8 @@ export function PlasmidMap() {
                 ))}
                 {d.insideLabel && (
                   <>
-                    <path id={`arc-label-${d.index}`} d={textArcPath(cx, cy, d.radius, d.arcs[0].a0, d.arcs[0].a1, INSIDE_BASELINE_SHIFT)} fill="none" />
-                    <text className="inside-label" fill={textColorOn(fill)}>
+                    <path id={`arc-label-${d.index}`} d={textArcPath(cx, cy, d.radius, d.labelArc.a0, d.labelArc.a1, INSIDE_BASELINE_SHIFT * layout.thick)} fill="none" />
+                    <text className="inside-label" style={{ fontSize: 11 * layout.thick }} fill={textColorOn(fill)}>
                       <textPath href={`#arc-label-${d.index}`} startOffset="50%" textAnchor="middle">
                         {d.feature.label}
                       </textPath>
@@ -510,11 +529,11 @@ export function PlasmidMap() {
             );
           })}
 
-          {/* Name and size in the middle */}
-          <text className="map-title" x={cx} y={cy - 8} textAnchor="middle">
+          {/* Name and size in the middle, or as near it as is in view */}
+          <text className="map-title" x={cx} y={titleY - 8} textAnchor="middle">
             {record.name}
           </text>
-          <text className="map-subtitle" x={cx} y={cy + 14} textAnchor="middle">
+          <text className="map-subtitle" x={cx} y={titleY + 14} textAnchor="middle">
             {formatBp(seqLen)} bp
           </text>
         </svg>

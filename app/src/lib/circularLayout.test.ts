@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { angleAt, angleOf, assignLanes, niceTickStep, placeLabels, polar, positionAtAngle, spreadVertically } from "./circularLayout";
+import { angleAt, angleOf, assignLanes, mapThickness, niceTickStep, placeLabels, polar, positionAtAngle, spreadVertically } from "./circularLayout";
+
+describe("mapThickness", () => {
+  it("rises in a straight line from 1 at 100% to double at 1000%", () => {
+    expect([1, 5.5, 10].map(mapThickness)).toEqual([1, 1.5, 2]);
+  });
+});
 
 describe("angles", () => {
   it("puts position 0 at the top and runs clockwise", () => {
@@ -86,5 +92,36 @@ describe("curved label paths", () => {
   it("moves it outwards on the lower half, where the path is reversed", () => {
     const d = textArcPath(0, 0, 100, Math.PI - 0.3, Math.PI + 0.3, 4);
     expect(Math.hypot(...start(d))).toBeCloseTo(104, 1);
+  });
+});
+
+import { placeLabelsAlongArc, visibleHalfAngle, visiblePart } from "./circularLayout";
+
+describe("a zoomed-in map", () => {
+  it("finds the part of a feature in view, across the origin too", () => {
+    expect(visiblePart(0.1, 3, 0.5)).toEqual({ a0: 0.1, a1: 0.5 });
+    expect(visiblePart(1, 2, 0.5)).toBeNull();
+    const wrapped = visiblePart(2 * Math.PI - 1, 2 * Math.PI + 0.2, 0.5)!;
+    expect(wrapped.a0).toBeCloseTo(2 * Math.PI - 0.5);
+    expect(wrapped.a1).toBeCloseTo(2 * Math.PI + 0.2);
+  });
+
+  it("knows when the pane cuts the circle off", () => {
+    expect(visibleHalfAngle(100, 200, 800, 400)).toBe(Math.PI);
+    expect(visibleHalfAngle(1000, 1200, 1000, 800)).toBeCloseTo(Math.asin(0.5));
+  });
+
+  it("keeps labels in the pane and apart, and drops those out of view", () => {
+    const requests = [...Array(8)].map((_, id) => ({ id, angle: id * 0.02, anchorRadius: 1000 }));
+    requests.push({ id: 99, angle: Math.PI, anchorRadius: 1000 });
+    const labels = placeLabelsAlongArc(requests, () => 80, 500, 1340, 1030, 16, 1000, 800);
+    expect(labels.map((l) => l.id).sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    for (const a of labels) {
+      expect(a.x).toBeGreaterThanOrEqual(0);
+      expect(a.x + 80).toBeLessThanOrEqual(1000);
+      for (const b of labels) {
+        if (a !== b) expect(Math.abs(a.x - b.x) >= 80 || Math.abs(a.y - b.y) >= 16).toBe(true);
+      }
+    }
   });
 });

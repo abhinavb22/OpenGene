@@ -22,13 +22,13 @@ export interface Orf {
 const STOPS = new Set(["TAA", "TAG", "TGA"]);
 
 /**
- * Finds ATG…stop ORFs in all six frames coding for more than `longerThan`
+ * Finds ATG…stop ORFs in all six frames coding for at least `minLength`
  * amino acids (the stop is not counted). Each ORF starts at the first ATG
  * after the previous stop in its frame, so it is the longest possible; ATGs
  * inside it are not reported separately. On a circular sequence ORFs may run
  * across the origin.
  */
-export function findOrfs(sequence: string, topology: Topology, longerThan: number): Orf[] {
+export function findOrfs(sequence: string, topology: Topology, minLength: number): Orf[] {
   const len = sequence.length;
   if (len < 6) return [];
   const circular = topology === "circular";
@@ -42,22 +42,20 @@ export function findOrfs(sequence: string, topology: Topology, longerThan: numbe
     const toSeq = (i: number) => (strand === "forward" ? i % len : len - 1 - (i % len));
 
     for (let f = 0; f < 3; f++) {
-      let orfStart = -1;
+      // ATGs since the last stop; the first one still within reach opens the ORF.
+      let starts: number[] = [];
       for (let i = f; i + 3 <= text.length; i += 3) {
         const codon = text.slice(i, i + 3);
-        if (orfStart < 0) {
-          if (codon === "ATG" && i < len) orfStart = i;
-          continue;
-        }
-        if (i + 3 - orfStart > len) {
-          orfStart = -1; // longer than the whole circle: no stop in this frame
-          continue;
-        }
+        if (codon === "ATG" && i < len) starts.push(i);
+        // An ORF cannot be longer than the whole circle: give up on that ATG, not on later ones.
+        if (starts.length > 0 && i + 3 - starts[0] > len) starts.shift();
         if (!STOPS.has(codon)) continue;
+        if (starts.length === 0) continue;
+        const orfStart = starts[0];
 
         const end = i + 3;
         const aminoAcids = (end - orfStart) / 3 - 1;
-        if (aminoAcids > longerThan) {
+        if (aminoAcids >= minLength) {
           const codons: Codon[] = [];
           for (let k = orfStart; k < end; k += 3) {
             const triplet = text.slice(k, k + 3);
@@ -89,7 +87,7 @@ export function findOrfs(sequence: string, topology: Topology, longerThan: numbe
             codons,
           });
         }
-        orfStart = -1;
+        starts = [];
       }
     }
   }
@@ -104,16 +102,16 @@ export function findOrfs(sequence: string, topology: Topology, longerThan: numbe
   return [...longest.values()].sort((a, b) => a.start - b.start || b.length - a.length);
 }
 
-let cached: { sequence: string; topology: Topology; longerThan: number; orfs: Orf[] } | null = null;
+let cached: { sequence: string; topology: Topology; minLength: number; orfs: Orf[] } | null = null;
 
 /**
- * ORFs in the chosen frames longer than `longerThan` amino acids. The search
+ * ORFs in the chosen frames of at least `minLength` amino acids. The search
  * is remembered, so editing features or changing frames does not repeat it.
  */
-export function orfsFor(record: SeqRecord, frames: readonly number[], longerThan: number): Orf[] {
+export function orfsFor(record: SeqRecord, frames: readonly number[], minLength: number): Orf[] {
   const { sequence, topology } = record;
-  if (!cached || cached.sequence !== sequence || cached.topology !== topology || cached.longerThan !== longerThan) {
-    cached = { sequence, topology, longerThan, orfs: findOrfs(sequence, topology, longerThan) };
+  if (!cached || cached.sequence !== sequence || cached.topology !== topology || cached.minLength !== minLength) {
+    cached = { sequence, topology, minLength, orfs: findOrfs(sequence, topology, minLength) };
   }
   return cached.orfs.filter((orf) => frames.includes(orf.frame));
 }
