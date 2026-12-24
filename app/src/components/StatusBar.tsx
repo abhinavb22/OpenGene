@@ -1,6 +1,7 @@
 import { useDoc } from "../store";
 import { formatBp, gcPercent, selectedBases, selectionLength } from "../lib/seq";
 import { orfsFor } from "../lib/orfs";
+import { UpdateButton } from "./UpdateButton";
 
 export function StatusBar() {
   const doc = useDoc((s) => s.doc);
@@ -15,7 +16,7 @@ export function StatusBar() {
   const showComplement = useDoc((s) => s.showComplement);
   const toggleLocked = useDoc((s) => s.toggleLocked);
   const toggleComplement = useDoc((s) => s.toggleComplement);
-  if (!doc) return <footer className="statusbar" />;
+  if (!doc) return <footer className="statusbar"><UpdateButton /></footer>;
 
   const { record } = doc;
   const seqLen = record.sequence.length;
@@ -34,6 +35,7 @@ export function StatusBar() {
 
   return (
     <footer className="statusbar">
+      <UpdateButton />
       <span>
         {formatBp(seqLen)} bp · {record.topology} · {record.features.filter((f) => f.kind !== "source").length} features ·
         GC {gcPercent(record.sequence).toFixed(1)}%

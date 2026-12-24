@@ -8,9 +8,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use opengene_core::SeqRecord;
 use serde::{Deserialize, Serialize};
-use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
+use tauri::menu::{HELP_SUBMENU_ID, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
+mod feedback;
 mod updates;
 mod web;
 
@@ -534,6 +535,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .item(&show_primers)
         .build()?;
     let window = SubmenuBuilder::new(app, "Window").minimize().maximize().build()?;
+    let send_feedback = MenuItemBuilder::with_id("send-feedback", "Send Feedback…").build(app)?;
+    let help = SubmenuBuilder::with_id(app, HELP_SUBMENU_ID, "Help").item(&send_feedback).build()?;
 
     let menu = MenuBuilder::new(app);
     #[cfg(target_os = "macos")]
@@ -553,7 +556,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
             .build()?,
     );
     let menu = menu
-        .items(&[&file, &edit, &view, &features, &primers, &cloning, &window])
+        .items(&[&file, &edit, &view, &features, &primers, &cloning, &window, &help])
         .build()?;
     app.set_menu(menu)?;
     Ok(())
@@ -583,6 +586,10 @@ pub fn run() {
                     None => show_side_window(app, PRIMERS_WINDOW, "Primers", (720.0, 520.0)),
                 },
                 "settings" => show_side_window(app, SETTINGS_WINDOW, "Settings", (560.0, 420.0)),
+                "send-feedback" => {
+                    feedback::send_feedback(app.clone());
+                    Ok(())
+                }
                 "new-workspace" => create_window(app, "workspace", WindowInit::default()).map(|_| ()),
                 // In a side window (features, primers, settings) Undo is the text field's own.
                 "undo" | "redo" if focused_side_window(app).is_some() => {
@@ -635,6 +642,8 @@ pub fn run() {
             save_text_file,
             append_text_file,
             read_text_file,
+            feedback::feedback_address,
+            feedback::send_feedback,
             updates::updates_supported,
             updates::check_for_update,
             updates::install_update,

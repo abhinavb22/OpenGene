@@ -4,6 +4,7 @@ import { receive, send } from "./bus";
 import { connectTmSettings } from "./tmSettings";
 import { connectAppSettings } from "./appSettings";
 import { checkForUpdateAtLaunch } from "./updates";
+import { UpdateButton } from "./components/UpdateButton";
 import { DocContext, activeDocStore, useActiveDocStore, useWorkspace, type DocStore } from "./store";
 import { copyContent, runCopy } from "./copyCommands";
 import { Notice } from "./components/Notice";
@@ -414,7 +415,9 @@ export default function App() {
           <StatusBar />
         </DocContext.Provider>
       ) : (
-        <footer className="statusbar" />
+        <footer className="statusbar">
+          <UpdateButton />
+        </footer>
       )}
       <PcrDialog />
       <DigestDialog />

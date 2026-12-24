@@ -684,3 +684,12 @@ Hovering over a restriction enzyme, on either map or in the sequence, draws its
 recognition site on both strands with a triangle at each cut, and the position
 it cuts after. In the sequence, a blue line also traces the cut through both
 strands.
+
+When a newer version is found, a blue button appears at the bottom left of every
+window. Clicking it installs the update and restarts the app; there is no pop-up.
+
+## Feedback
+
+Help → Send Feedback… opens a message to the developer in your email app, with
+OpenGene's version and your system filled in. Settings → General shows the
+address too, with a Copy button.

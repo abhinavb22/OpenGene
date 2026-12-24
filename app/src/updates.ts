@@ -3,15 +3,23 @@
 // download and the signature check (src-tauri/src/updates.rs).
 
 import { invoke } from "@tauri-apps/api/core";
-import { ask, message } from "@tauri-apps/plugin-dialog";
+import { message } from "@tauri-apps/plugin-dialog";
+import { create } from "zustand";
 import { appSettings } from "./appSettings";
+import { receive, send } from "./bus";
 
 const inDesktopApp = "__TAURI_INTERNALS__" in window;
 
-interface NewVersion {
+export interface NewVersion {
   version: string;
   current: string;
 }
+
+/** The newer version, once one is found, and whether it is being installed. */
+export const useUpdate = create<{ found: NewVersion | null; installing: boolean }>(() => ({
+  found: null,
+  installing: false,
+}));
 
 /** False in a browser, and in the Mac App Store build. */
 export async function updatesSupported(): Promise<boolean> {
@@ -24,7 +32,7 @@ export async function checkForUpdateAtLaunch(): Promise<void> {
   try {
     if (!(await updatesSupported())) return;
     const found = await invoke<NewVersion | null>("check_for_update");
-    if (found) await offer(found);
+    if (found) offer(found);
   } catch (err) {
     console.warn("update check failed:", err);
   }
@@ -35,22 +43,41 @@ export async function checkForUpdateNow(): Promise<string> {
   try {
     const found = await invoke<NewVersion | null>("check_for_update");
     if (!found) return "OpenGene is up to date.";
-    await offer(found);
+    offer(found);
     return `Version ${found.version} is available.`;
   } catch (err) {
     return `Could not check for updates: ${String(err)}`;
   }
 }
 
-async function offer({ version, current }: NewVersion): Promise<void> {
-  const yes = await ask(
-    `OpenGene ${version} is available; you have ${current}.\n\nInstalling it restarts the app. Save your work in every window first: unsaved changes are lost.`,
-    { title: "Update available", kind: "info", okLabel: "Install and Restart", cancelLabel: "Later" },
-  );
-  if (!yes) return;
+/** Shows the update button in every window. */
+function offer(found: NewVersion): void {
+  useUpdate.setState({ found });
+  void send("update-available", found);
+}
+
+/** Keeps this window's update button in step with the others, whichever of them did the checking. */
+export async function connectUpdates(): Promise<() => void> {
+  const stops = await Promise.all([
+    receive("update-available", (found) => useUpdate.setState({ found })),
+    receive("update-wanted", () => {
+      const { found } = useUpdate.getState();
+      if (found) void send("update-available", found);
+    }),
+  ]);
+  // A window opened after the check asks the ones already open.
+  if (!useUpdate.getState().found) void send("update-wanted", null);
+  return () => stops.forEach((stop) => stop());
+}
+
+/** Downloads and installs the update, then restarts the app. */
+export async function installUpdate(): Promise<void> {
+  if (useUpdate.getState().installing) return;
+  useUpdate.setState({ installing: true });
   try {
     await invoke("install_update");
   } catch (err) {
+    useUpdate.setState({ installing: false });
     await message(
       `The update could not be installed: ${String(err)}\n\nYou can download it from github.com/abhinavb22/OpenGene/releases.`,
       { title: "Update failed", kind: "error" },

@@ -1,9 +1,12 @@
 import { useEffect, useState, type ReactElement } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { connectTmSettings } from "../tmSettings";
 import { connectAppSettings, useAppSettings, type AppSettings } from "../appSettings";
 import { TmSettingsFields } from "./TmSettings";
 import { checkForUpdateNow, updatesSupported } from "../updates";
+import { UpdateButton } from "./UpdateButton";
+import { writeClipboard } from "../copyCommands";
 import { chooseDownloadFolder, chooseProcessFile, downloadFolder } from "../api";
 
 const inDesktopApp = "__TAURI_INTERNALS__" in window;
@@ -54,6 +57,7 @@ export function SettingsWindow() {
           <AppearanceField />
         </div>
         <UpdatesBox />
+        <FeedbackBox />
       </section>
       )}
       {tab === "sequences" && (
@@ -261,7 +265,44 @@ function UpdatesBox() {
         >
           Check Now
         </button>{" "}
+        {status} <UpdateButton />
+      </p>
+    </div>
+  );
+}
+
+/** The same message as Help → Send Feedback…, and the address for anyone without an email app. */
+function FeedbackBox() {
+  const [address, setAddress] = useState("");
+  const [status, setStatus] = useState("");
+  useEffect(() => {
+    if (inDesktopApp) void invoke<string>("feedback_address").then(setAddress);
+  }, []);
+  if (!address) return null;
+  return (
+    <div className="settings-box">
+      <h3>Feedback</h3>
+      <p className="settings-folder">
+        <code>{address}</code>{" "}
+        <button
+          className="link-button"
+          onClick={() =>
+            void writeClipboard(address).then(
+              () => setStatus("Copied."),
+              () => setStatus("Couldn't copy to the clipboard."),
+            )
+          }
+        >
+          Copy
+        </button>{" "}
         {status}
+      </p>
+      <p className="settings-note">
+        <button className="link-button" onClick={() => void invoke("send_feedback")}>
+          Send Feedback…
+        </button>{" "}
+        Opens a message in your email app with OpenGene's version and your system filled in. Nothing is sent until
+        you send it.
       </p>
     </div>
   );

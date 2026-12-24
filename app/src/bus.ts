@@ -6,6 +6,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import type { Feature, Primer } from "./types";
 import type { TmSettings } from "./lib/nebTm";
 import type { AppSettings } from "./appSettings";
+import type { NewVersion } from "./updates";
 
 const inDesktopApp = "__TAURI_INTERNALS__" in window;
 const channel = inDesktopApp ? null : new BroadcastChannel("opengene");
@@ -52,6 +53,10 @@ export interface BusEvents {
   /** Any window → all: the Tm calculator settings were changed. */
   "tm-settings": TmSettings;
   "app-settings": AppSettings;
+  /** Any window → all: a newer version of OpenGene was found. */
+  "update-available": NewVersion;
+  /** A window that has just opened → all: has a newer version been found? */
+  "update-wanted": null;
 }
 
 export async function send<K extends keyof BusEvents>(event: K, payload: BusEvents[K]): Promise<void> {
