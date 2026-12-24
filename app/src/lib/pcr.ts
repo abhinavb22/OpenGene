@@ -87,29 +87,53 @@ function buildProduct(
   span: number,
 ): PcrProduct {
   const len = template.sequence.length;
-  // How much of each primer anneals here decides what hangs off the end — the
-  // primer's own stored range belongs to the file it came from, not to this
-  // template.
+  // A primer is copied into the product as it was synthesised, not as the
+  // template reads: its 5′ tail, and every mismatch or indel it carries, are
+  // in the product. Only the stretch between the two annealing sites is read
+  // off the template. This is what makes mutagenesis work.
   const forwardSequence = cleanBases(forward.sequence);
   const reverseSequence = cleanBases(reverse.sequence);
-  const forwardLength = f.end - f.start;
-  const reverseLength = r.end - r.start;
-  const head = forwardSequence.slice(0, forwardSequence.length - forwardLength);
-  const foot = reverseSequence.slice(0, reverseSequence.length - reverseLength);
-  const sequence = head + wrapped(template.sequence, f.start, span) + reverseComplement(foot);
+  const forwardTemplate = f.end - f.start;
+  const reverseTemplate = r.end - r.start;
+  // How many bases of each primer actually pair here; the rest is the 5′ tail.
+  const forwardAnneal = annealedBases(f, forwardSequence.length);
+  const reverseAnneal = annealedBases(r, reverseSequence.length);
+  const head = forwardSequence.length - forwardAnneal;
+  const foot = reverseSequence.length - reverseAnneal;
 
-  const annealed = { start: f.start, length: span, offset: head.length, seqLen: len };
+  // Template between the two sites. Negative when the primers' annealing
+  // sites overlap: then the reverse primer's 3′ end is already covered by the
+  // forward strand, so drop that much off it.
+  const gap = span - forwardTemplate - reverseTemplate;
+  const middle = Math.max(0, gap);
+  const trim = Math.min(Math.max(0, -gap), reverseAnneal);
+  const reverseKept = reverseSequence.length - trim;
+  const sequence =
+    forwardSequence + wrapped(template.sequence, f.end, middle) + reverseComplement(reverseSequence).slice(trim);
+
+  // Where each stretch of the amplified template lands in the product.
+  const rightTemplate = span - forwardTemplate - middle;
+  const rightProduct = reverseKept - foot;
+  const middleStart = forwardSequence.length;
+  const rightStart = middleStart + middle;
+  const shiftOffset = (d: number): number => {
+    if (d <= forwardTemplate) return head + scaled(d, forwardTemplate, forwardAnneal);
+    if (d <= forwardTemplate + middle) return middleStart + (d - forwardTemplate);
+    return rightStart + scaled(d - forwardTemplate - middle, rightTemplate, rightProduct);
+  };
+
+  const annealed = { start: f.start, length: span, seqLen: len, shiftOffset };
   const features = template.features
     .map((feature) => carryFeature(feature, annealed))
     .filter((feature): feature is Feature => feature !== null);
 
   const primers: Primer[] = [
-    { ...forward, sequence: forwardSequence, start: head.length, end: head.length + forwardLength, strand: "forward" },
+    { ...forward, sequence: forwardSequence, start: head, end: forwardSequence.length, strand: "forward" },
     {
       ...reverse,
       sequence: reverseSequence,
-      start: head.length + span - reverseLength,
-      end: head.length + span,
+      start: rightStart,
+      end: rightStart + rightProduct,
       strand: "reverse",
     },
   ];
@@ -135,14 +159,33 @@ function buildProduct(
   };
 }
 
+/**
+ * How many of a primer's bases pair at this site. The aligner's blocks say so
+ * exactly, indels included; without them the site's own width is the answer.
+ */
+function annealedBases(site: BindingSite, primerLength: number): number {
+  const blocks = site.blocks;
+  if (!blocks?.length) return Math.min(site.end - site.start, primerLength);
+  // Blocks run in top-strand order; a forward primer's tail is before the
+  // first block, a reverse primer's after the last.
+  const tail = site.strand === "forward" ? blocks[0].primerStart : blocks[blocks.length - 1].primerStart;
+  return primerLength - tail;
+}
+
+/** `d` of `from` bases, as the same fraction of `to`. */
+function scaled(d: number, from: number, to: number): number {
+  if (from <= 0) return 0;
+  return Math.min(to, Math.round((d * to) / from));
+}
+
 interface Amplified {
   /** First template base of the product. */
   start: number;
   /** How many template bases it covers. */
   length: number;
-  /** Where that stretch begins in the product (past the forward primer's tail). */
-  offset: number;
   seqLen: number;
+  /** A template offset from `start`, as a position in the product. */
+  shiftOffset: (offset: number) => number;
 }
 
 /**
@@ -158,10 +201,13 @@ function carryFeature(feature: Feature, window: Amplified): Feature | null {
       const start = Math.max(span.start, from);
       const end = Math.min(span.end, to);
       if (start >= end) continue;
-      const shift = (base: number) => window.offset + ((base - window.start + window.seqLen) % window.seqLen);
+      // How far a base sits along the amplified stretch: the second range, if
+      // there is one, picks up where the first left off at the origin.
+      const before = from === window.start ? 0 : window.seqLen - window.start;
+      const shift = (base: number) => window.shiftOffset(before + base - from);
       spans.push({
         start: shift(start),
-        end: shift(start) + (end - start),
+        end: shift(end),
         strand: span.strand,
         partialStart: span.partialStart || start > span.start,
         partialEnd: span.partialEnd || end < span.end,

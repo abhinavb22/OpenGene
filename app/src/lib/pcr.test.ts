@@ -182,3 +182,59 @@ describe("before it runs", () => {
     expect(pcrProblem(t, forward, stranger)).toMatch(/does not anneal to the bottom strand/);
   });
 });
+
+describe("mutagenesis", () => {
+  /** The base at `pos` changed to something else. */
+  const mutate = (seq: string, pos: number): string =>
+    seq.slice(0, pos) + (seq[pos] === "A" ? "C" : "A") + seq.slice(pos + 1);
+
+  it("carries a mismatch in the forward primer into the product", () => {
+    const t = template(3000, "linear");
+    const { forward, reverse } = pair(t, 500, 1200);
+    // A change 8 bases in, well clear of the 3′ anchor, so it still anneals.
+    const mutant = primer("fwd-mut", mutate(forward.sequence, 8));
+    const [product] = pcrProducts(t, mutant, reverse);
+    expect(product.sequence).toContain(mutant.sequence);
+    expect(product.sequence).toBe(mutant.sequence + t.sequence.slice(522, 1200));
+  });
+
+  it("carries a mismatch in the reverse primer into the product", () => {
+    const t = template(3000, "linear");
+    const { forward, reverse } = pair(t, 500, 1200);
+    const mutant = primer("rev-mut", mutate(reverse.sequence, 8), "reverse");
+    const [product] = pcrProducts(t, forward, mutant);
+    expect(product.sequence).toContain(reverseComplement(mutant.sequence));
+    expect(product.sequence).toBe(t.sequence.slice(500, 1178) + reverseComplement(mutant.sequence));
+  });
+
+  it("keeps copying the template past the mutation", () => {
+    const t = template(3000, "linear");
+    const { forward, reverse } = pair(t, 500, 1200);
+    const mutant = primer("fwd-mut", mutate(forward.sequence, 8));
+    const [product] = pcrProducts(t, mutant, reverse);
+    // Same length as the plain product, and template from the primer's 3′ end on.
+    expect(product.sequence).toHaveLength(700);
+    expect(product.sequence.slice(22)).toBe(t.sequence.slice(522, 1200));
+  });
+
+  it("carries an insertion the primer makes into the product", () => {
+    const t = template(3000, "linear");
+    const { forward, reverse } = pair(t, 500, 1200);
+    // Six extra bases 11 in: a longer primer, and a longer product.
+    const inserted = forward.sequence.slice(0, 11) + "GGATCC" + forward.sequence.slice(11);
+    const mutant = primer("fwd-ins", inserted);
+    const [product] = pcrProducts(t, mutant, reverse);
+    expect(product.sequence).toBe(inserted + t.sequence.slice(522, 1200));
+  });
+
+  it("carries a mismatch on a circular template too", () => {
+    const t = template(3000);
+    // A product that runs across the origin: 2900 round to 100.
+    const forward = primer("fwd", t.sequence.slice(2900, 2922));
+    const reverse = primer("rev", reverseComplement(t.sequence.slice(78, 100)), "reverse");
+    const mutant = primer("fwd-mut", mutate(forward.sequence, 8));
+    const [product] = pcrProducts(t, mutant, reverse);
+    expect(product.sequence).toHaveLength(200);
+    expect(product.sequence).toBe(mutant.sequence + t.sequence.slice(2922) + t.sequence.slice(0, 100));
+  });
+});
