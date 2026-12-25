@@ -1210,12 +1210,8 @@ function SequenceRow(p: RowProps) {
 
         {row.strips.map((strip, i) => {
           const orf = p.orfs[strip.index];
-          const end = orf.end > p.seqLen ? orf.end - p.seqLen : orf.end;
           return (
             <g key={`orf${i}`} data-orf={strip.index} className="seq-orf">
-              <title>
-                {`ORF, frame ${orf.frame > 0 ? "+" : ""}${orf.frame} · ${formatBp(orf.start + 1)}..${formatBp(end)} · ${orf.length} aa`}
-              </title>
               <AminoAcidStrip
                 codons={orf.codons}
                 from={strip.start}

@@ -8,6 +8,13 @@ import { receive, send } from "./bus";
 
 const KEY = "opengene.app";
 
+/**
+ * Written with the settings since the plasmid layout rules became off by
+ * default. Every save holds all the settings, so in one without this mark a
+ * layout rule that is on is most likely the old default, and is not kept.
+ */
+const LAYOUT_MARK = { layoutOffByDefault: true };
+
 export interface AppSettings {
   /** Number a plasmid from its origin of replication when one is labelled. */
   startAtOri: boolean;
@@ -36,8 +43,8 @@ export interface AppSettings {
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
-  startAtOri: true,
-  orientToOri: true,
+  startAtOri: false,
+  orientToOri: false,
   saveSteps: false,
   insertionFeatures: true,
   processFile: null,
@@ -48,12 +55,15 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 
 function stored(): AppSettings {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<AppSettings> | null;
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as
+      | (Partial<AppSettings> & Partial<typeof LAYOUT_MARK>)
+      | null;
     if (!saved) return DEFAULT_APP_SETTINGS;
     const flag = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);
+    const layout = saved.layoutOffByDefault ? saved : DEFAULT_APP_SETTINGS;
     return {
-      startAtOri: flag(saved.startAtOri, DEFAULT_APP_SETTINGS.startAtOri),
-      orientToOri: flag(saved.orientToOri, DEFAULT_APP_SETTINGS.orientToOri),
+      startAtOri: flag(layout.startAtOri, DEFAULT_APP_SETTINGS.startAtOri),
+      orientToOri: flag(layout.orientToOri, DEFAULT_APP_SETTINGS.orientToOri),
       saveSteps: flag(saved.saveSteps, DEFAULT_APP_SETTINGS.saveSteps),
       insertionFeatures: flag(saved.insertionFeatures, DEFAULT_APP_SETTINGS.insertionFeatures),
       processFile: typeof saved.processFile === "string" ? saved.processFile : null,
@@ -92,7 +102,7 @@ export const useAppSettings = create<AppSettingsStore>((set, get) => ({
     const next = { ...settingsOf(get()), ...change };
     set(next);
     try {
-      localStorage.setItem(KEY, JSON.stringify(next));
+      localStorage.setItem(KEY, JSON.stringify({ ...next, ...LAYOUT_MARK }));
     } catch {
       // Private browsing, or a full disk: the choice just will not stick.
     }

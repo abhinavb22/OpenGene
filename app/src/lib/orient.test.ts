@@ -36,7 +36,7 @@ const record = (over: Partial<SeqRecord> = {}): SeqRecord => ({
   ...over,
 });
 
-const on = DEFAULT_APP_SETTINGS;
+const on = { ...DEFAULT_APP_SETTINGS, startAtOri: true, orientToOri: true };
 
 describe("finding the ori", () => {
   it("takes a rep_origin feature whatever it is called", () => {
@@ -137,7 +137,7 @@ describe("laying a plasmid out", () => {
 
 describe("opening a sequence", () => {
   beforeEach(() => {
-    useAppSettings.setState({ ...DEFAULT_APP_SETTINGS });
+    useAppSettings.setState({ ...on });
     useWorkspace.setState({ docs: [], panes: [null, null, null, null], paneCount: 1, activePane: 0, notice: null, error: null });
   });
 

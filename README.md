@@ -191,20 +191,20 @@ The fragment opens in a **new sequence window** with no file behind it: ⌘S ask
 
 ### How a plasmid is laid out
 
-A plasmid is usually drawn starting at its origin of replication, reading forwards, so OpenGene puts it that way
-as it opens: if the file has an **ori** — a `rep_origin` feature, or one labelled `ori`, `oriV`, `ColE1`,
+A plasmid is usually drawn starting at its origin of replication, reading forwards, and OpenGene can put it
+that way as it opens: if the file has an **ori** — a `rep_origin` feature, or one labelled `ori`, `oriV`, `ColE1`,
 `origin of replication` and the like — the sequence is numbered from that base, and a plasmid whose ori sits on
 the bottom strand is reverse complemented first. Features, primers and the selection all move with it, and a
 feature that ends up across the origin is written as a join.
 
-Both steps are switches in **Settings → Sequences → Plasmid layout** (⌘,), on to start with:
+Both steps are switches in **Settings → Sequences → Plasmid layout** (⌘,), off to start with:
 
 | Setting | What it does |
 | --- | --- |
 | Number plasmids from the origin of replication | The ori's first base becomes position 1 |
 | Turn plasmids so the ori reads forwards | A plasmid with a reverse ori is flipped as it opens |
 
-Turn both off and a file opens exactly as it was written. A sequence that was moved about counts as changed —
+With both off, a file opens exactly as it was written. A sequence that was moved about counts as changed —
 the dot by its name — so the file on disk is untouched until you save it.
 
 ### Reversing and renumbering
